@@ -1,50 +1,33 @@
 // Pure helpers for the ebook library + reader (unit-tested): watermark text/layout, debounce, names.
 import { ApiError } from './errors';
 
-export const WM_ALPHA = 0.12;
-const WM_ANGLE = -Math.PI / 6; // -30deg, like the mockup
+export const WM_ALPHA = 0.35;
 
-export function watermarkText(p: { full_name: string | null; phone: string | null; email: string | null }): string {
-  const name = p.full_name?.trim() || p.email || '';
-  const second = p.phone?.trim() || (p.full_name?.trim() ? p.email ?? '' : '');
-  return second ? `${name} · ${second}` : name;
+/** Watermark = the buyer's name only (never phone or email). Empty when the profile has no name. */
+export function watermarkText(p: { full_name: string | null; phone?: string | null; email?: string | null }): string {
+  return p.full_name?.trim().replace(/\s+/g, ' ') || '';
 }
 
-/** Font size for a canvas `w` px wide (about 3.2% of the width, 10..64 px). */
-export const watermarkFont = (w: number) => Math.round(Math.min(64, Math.max(10, w * 0.032)));
+/** Font size for a canvas `w` px wide (about 1.8% of the width, 9..32 px). */
+export const watermarkFont = (w: number) => Math.round(Math.min(32, Math.max(9, w * 0.018)));
 
-/**
- * Text origins for a watermark repeated over a `w`x`h` canvas, in a frame centred on the canvas and rotated by
- * `angle` (ctx.translate(w/2,h/2); ctx.rotate(angle); fillText(text, x, y)). `textW` = measured text width.
- */
-export function watermarkGrid(w: number, h: number, textW: number) {
+/** One horizontal line, centred at the bottom of the page: where to draw it on a `w`x`h` canvas. */
+export function watermarkLine(w: number, h: number) {
   const fontPx = watermarkFont(w);
-  const half = Math.hypot(w, h) / 2; // the rotated page fits inside this circle
-  const stepX = Math.max(textW, fontPx) + fontPx * 3;
-  const stepY = fontPx * 4.5;
-  const points: { x: number; y: number }[] = [];
-  const rows = Math.ceil(half / stepY);
-  const cols = Math.ceil((half + stepX) / stepX);
-  for (let r = -rows; r <= rows; r++) {
-    const shift = (r & 1) * (stepX / 2); // stagger alternate rows
-    for (let c = -cols; c <= cols; c++) points.push({ x: c * stepX - shift, y: r * stepY });
-  }
-  return { angle: WM_ANGLE, fontPx, points };
+  return { fontPx, x: w / 2, y: h - fontPx * 1.2 };
 }
 
-/** Draw the watermark INTO a rendered page canvas (not a DOM overlay). */
+/** Draw the watermark INTO a rendered page canvas (not a DOM overlay): a single quiet line at the page foot. */
 export function drawWatermark(ctx: CanvasRenderingContext2D, w: number, h: number, text: string) {
   if (!text) return;
+  const l = watermarkLine(w, h);
   ctx.save();
-  const fontPx = watermarkFont(w);
-  ctx.font = `700 ${fontPx}px Quicksand, system-ui, sans-serif`;
-  const g = watermarkGrid(w, h, ctx.measureText(text).width);
+  ctx.font = `600 ${l.fontPx}px Quicksand, system-ui, sans-serif`;
   ctx.globalAlpha = WM_ALPHA;
   ctx.fillStyle = '#0b1f4b';
+  ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.translate(w / 2, h / 2);
-  ctx.rotate(g.angle);
-  for (const p of g.points) ctx.fillText(text, p.x, p.y);
+  ctx.fillText(text, l.x, l.y, w * 0.9);
   ctx.restore();
 }
 

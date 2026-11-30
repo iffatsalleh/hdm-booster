@@ -1,43 +1,33 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
-  createDebouncer, ebookFilename, ebookNo, isEbookOpen, slugify, watermarkGrid, watermarkText, WM_ALPHA,
+  createDebouncer, ebookFilename, ebookNo, isEbookOpen, slugify, drawWatermark, watermarkLine, watermarkText, WM_ALPHA,
 } from '../../src/lib/reader';
 import { pdfModuleUrl, pdfWorkerUrl } from '../../src/lib/pdf';
 
 describe('watermark', () => {
-  it('text is "full_name · phone"', () => {
-    expect(watermarkText({ full_name: 'Ali Bin Abu', phone: '60123456789', email: 'ali@gmail.com' })).toBe('Ali Bin Abu · 60123456789');
-    expect(watermarkText({ full_name: null, phone: '60123456789', email: 'ali@gmail.com' })).toBe('ali@gmail.com · 60123456789');
-    expect(watermarkText({ full_name: 'Ali', phone: null, email: 'ali@gmail.com' })).toBe('Ali · ali@gmail.com');
+  it('is the buyer name only, never phone or email', () => {
+    expect(watermarkText({ full_name: '  Ali   Bin Abu ', phone: '60123456789', email: 'ali@gmail.com' })).toBe('Ali Bin Abu');
+    expect(watermarkText({ full_name: null, phone: '60123456789', email: 'ali@gmail.com' })).toBe('');
+    expect(watermarkText({ full_name: 'Ali', phone: null, email: 'ali@gmail.com' })).not.toMatch(/@|\d/);
   });
 
-  it('opacity ~0.12, diagonal, font scales with page width', () => {
-    expect(WM_ALPHA).toBeCloseTo(0.12);
-    const g = watermarkGrid(800, 1131, 240);
-    expect(g.angle).toBeCloseTo(-Math.PI / 6);
-    expect(g.fontPx).toBeGreaterThanOrEqual(10);
-    expect(watermarkGrid(1600, 2262, 480).fontPx).toBeGreaterThan(g.fontPx);
+  it('one line at the page foot, centred, font scales with width', () => {
+    expect(WM_ALPHA).toBeGreaterThan(0);
+    expect(WM_ALPHA).toBeLessThan(0.5);
+    const l = watermarkLine(800, 1131);
+    expect(l.x).toBe(400);
+    expect(l.y).toBeGreaterThan(1131 * 0.9);
+    expect(l.y).toBeLessThan(1131);
+    expect(watermarkLine(1600, 2262).fontPx).toBeGreaterThan(l.fontPx);
   });
 
-  it('repeats over the whole page (every corner is covered by the rotated grid)', () => {
-    const [w, h, tw] = [800, 1131, 240];
-    const g = watermarkGrid(w, h, tw);
-    expect(g.points.length).toBeGreaterThan(12);
-    // a page corner, rotated into the grid frame, lies inside the grid's extent
-    const xs = g.points.map((p) => p.x);
-    const ys = g.points.map((p) => p.y);
-    for (const [cx, cy] of [[-w / 2, -h / 2], [w / 2, -h / 2], [-w / 2, h / 2], [w / 2, h / 2]]) {
-      const rx = cx * Math.cos(-g.angle) - cy * Math.sin(-g.angle);
-      const ry = cx * Math.sin(-g.angle) + cy * Math.cos(-g.angle);
-      expect(rx).toBeGreaterThanOrEqual(Math.min(...xs));
-      expect(rx).toBeLessThanOrEqual(Math.max(...xs) + tw);
-      expect(ry).toBeGreaterThanOrEqual(Math.min(...ys) - g.fontPx);
-      expect(ry).toBeLessThanOrEqual(Math.max(...ys) + g.fontPx);
-    }
-  });
-
-  it('point count stays bounded for huge canvases', () => {
-    expect(watermarkGrid(4000, 5656, 900).points.length).toBeLessThan(400);
+  it('draws exactly one line', () => {
+    const fillText = vi.fn();
+    const ctx = { save() {}, restore() {}, fillText, font: '', globalAlpha: 1, fillStyle: '', textAlign: '', textBaseline: '' };
+    drawWatermark(ctx as unknown as CanvasRenderingContext2D, 800, 1131, 'Ali Bin Abu');
+    expect(fillText).toHaveBeenCalledTimes(1);
+    drawWatermark(ctx as unknown as CanvasRenderingContext2D, 800, 1131, '');
+    expect(fillText).toHaveBeenCalledTimes(1);
   });
 });
 
