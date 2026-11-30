@@ -1,6 +1,8 @@
 // Ebook file loader: IndexedDB cache (key `${id}:${updatedAt}`) in front of the Apps Script chunk API.
 // Network path: ticket (from the Worker) -> ebook.meta -> ebook.chunk 0..n-1, each chunk decoded on its own
 // (padded base64 per chunk, never concatenate b64 strings). An expired ticket is replaced once per call.
+// Each downloaded chunk is saved as it arrives (`${key}#c${i}`), so leaving mid-download and coming back resumes;
+// once the whole file is cached, the chunk entries are dropped.
 import { ApiError } from './errors';
 import { gas as realGas } from './gas';
 
@@ -102,14 +104,61 @@ async function dropStale(store: Store, id: string, updatedAt: string | null) {
 
 // ---------- network ----------
 
-async function download(gas: GasFn, getTicket: () => Promise<string>, onProgress?: (p: LoadProgress) => void) {
+/**
+ * Chunks fetched at once. Each Apps Script call takes several seconds, so a few in flight cut the wait about that
+ * many times. Kept small: the Web App runs as the owner, and all readers share the owner's concurrent-execution quota.
+ */
+export const CHUNK_CONCURRENCY = 3;
+
+/** Chunks already downloaded for one ebook version, so a reader who leaves mid-download resumes instead of restarting. */
+type ChunkCache = {
+  get(index: number): Promise<Uint8Array | null>;
+  put(index: number, bytes: Uint8Array): Promise<void>;
+};
+
+export const chunkKey = (key: string, index: number): string => `${key}#c${index}`;
+
+function chunkCacheFor(store: Store | null, key: string): ChunkCache | null {
+  if (!store) return null;
+  return {
+    get: async (i) => {
+      try {
+        const v = await store.get(chunkKey(key, i));
+        return v ? new Uint8Array(v) : null;
+      } catch {
+        return null;
+      }
+    },
+    put: async (i, bytes) => {
+      try {
+        const own = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes : bytes.slice();
+        await store.put(chunkKey(key, i), own.buffer as ArrayBuffer);
+      } catch {
+        /* quota: the download still finishes this session */
+      }
+    },
+  };
+}
+
+async function download(
+  gas: GasFn,
+  getTicket: () => Promise<string>,
+  onProgress?: (p: LoadProgress) => void,
+  saved: ChunkCache | null = null,
+) {
   let ticket = await getTicket();
+  let refreshing: Promise<string> | null = null;
   const call = async <T>(action: string, extra: Record<string, unknown>): Promise<T> => {
+    const used = ticket;
     try {
-      return await gas<T>(action, { ticket, ...extra });
+      return await gas<T>(action, { ticket: used, ...extra });
     } catch (e) {
       if (!isExpiredTicket(e)) throw e;
-      ticket = await getTicket(); // one fresh ticket, one retry of this call
+      // one fresh ticket shared by the calls in flight, one retry of this call
+      if (ticket === used) {
+        refreshing ??= getTicket().finally(() => { refreshing = null; });
+        ticket = await refreshing;
+      }
       return gas<T>(action, { ticket, ...extra });
     }
   };
@@ -117,12 +166,23 @@ async function download(gas: GasFn, getTicket: () => Promise<string>, onProgress
   const total = Number(meta?.chunks);
   if (!Number.isInteger(total) || total <= 0) throw new ApiError('tiada_fail');
   onProgress?.({ done: 0, total, cached: false });
-  const parts: Uint8Array[] = [];
-  for (let index = 0; index < total; index++) {
-    const { b64 } = await call<{ b64: string }>('ebook.chunk', { index });
-    parts.push(b64ToBytes(b64));
-    onProgress?.({ done: index + 1, total, cached: false });
-  }
+  const parts: Uint8Array[] = new Array<Uint8Array>(total);
+  let next = 0;
+  let done = 0;
+  const worker = async () => {
+    while (next < total) {
+      const index = next++;
+      let bytes = saved ? await saved.get(index) : null;
+      if (!bytes) {
+        const { b64 } = await call<{ b64: string }>('ebook.chunk', { index });
+        bytes = b64ToBytes(b64);
+        if (saved) await saved.put(index, bytes);
+      }
+      parts[index] = bytes;
+      onProgress?.({ done: ++done, total, cached: false });
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CHUNK_CONCURRENCY, total) }, worker));
   return assembleChunks(parts, Number(meta.bytes));
 }
 
@@ -168,14 +228,14 @@ export async function loadEbook(
       store = null; // private mode / blocked / corrupt: network only
     }
   }
-  const buf = await download(deps.gas ?? (realGas as GasFn), getTicket, onProgress);
+  const buf = await download(deps.gas ?? (realGas as GasFn), getTicket, onProgress, chunkCacheFor(store, key));
   if (store) {
     try {
       await store.put(key, buf);
     } catch {
       /* quota: still readable this session */
     }
-    await dropStale(store, id, updatedAt);
+    await dropStale(store, id, updatedAt); // also removes this version's saved chunks (`${key}#c…`)
   }
   return buf;
 }

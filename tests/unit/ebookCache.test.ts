@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import {
-  assembleChunks, b64ToBytes, cacheKey, EXPIRED_TICKET_MSG, forgetEbook, isExpiredTicket, loadEbook, staleKeys, type GasFn,
+  assembleChunks, b64ToBytes, cacheKey, CHUNK_CONCURRENCY, EXPIRED_TICKET_MSG, forgetEbook, isExpiredTicket, loadEbook, staleKeys, type GasFn,
 } from '../../src/lib/ebookCache';
 import { ApiError } from '../../src/lib/errors';
 
@@ -94,9 +94,12 @@ describe('loadEbook', () => {
     const buf = await loadEbook(ID, 'v1', get, undefined, { gas: g.fn, idb: null });
     expect([...new Uint8Array(buf)]).toEqual(file);
     expect(get).toHaveBeenCalledTimes(2);
-    expect(g.calls.map((c) => `${c.action}${c.index ?? ''}:${c.ticket}`)).toEqual([
-      'ebook.meta:t1', 'ebook.chunk0:t1', 'ebook.chunk1:t1', 'ebook.chunk1:t2', 'ebook.chunk2:t2',
-    ]);
+    const seen = g.calls.map((c) => `${c.action}${c.index ?? ''}:${c.ticket}`);
+    expect(seen[0]).toBe('ebook.meta:t1');
+    expect(seen).toContain('ebook.chunk1:t1');
+    expect(seen).toContain('ebook.chunk1:t2');
+    expect(seen.filter((c) => c.startsWith('ebook.chunk1'))).toHaveLength(2); // retried once
+    expect(seen).toHaveLength(5);
   });
 
   it('a second expiry on the same call is surfaced (no loop)', async () => {
@@ -161,6 +164,50 @@ describe('loadEbook', () => {
     const g2 = fakeGas([9], 10);
     await loadEbook(other, 'v1', tickets(), undefined, { gas: g2.fn, idb });
     expect(g2.calls).toHaveLength(0); // still cached
+  });
+
+  it('fetches several chunks at once and keeps them in order', async () => {
+    const big = Array.from({ length: 95 }, (_, i) => i);
+    let inFlight = 0;
+    let peak = 0;
+    const base = fakeGas(big, 10).fn;
+    const gas = (async (a: string, p: Record<string, unknown>) => {
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      await new Promise((r) => setTimeout(r, 2));
+      try { return await base(a, p); } finally { inFlight--; }
+    }) as GasFn;
+    const buf = await loadEbook(ID, 'v1', tickets(), undefined, { gas, idb: null });
+    expect([...new Uint8Array(buf)]).toEqual(big);
+    expect(peak).toBe(CHUNK_CONCURRENCY);
+  });
+
+  it('resumes a download that was left half way (saved chunks are not fetched again)', async () => {
+    const idb = new IDBFactory();
+    const big = Array.from({ length: 50 }, (_, i) => i); // 5 chunks
+    let served = 0;
+    const base = fakeGas(big, 10).fn;
+    const dies = (async (a: string, p: Record<string, unknown>) => {
+      if (a === 'ebook.chunk' && served >= 3) throw new ApiError('rangkaian', 'Tiada sambungan.');
+      if (a === 'ebook.chunk') served++;
+      return base(a, p);
+    }) as GasFn;
+    await expect(loadEbook(ID, 'v1', tickets(), undefined, { gas: dies, idb })).rejects.toBeInstanceOf(ApiError);
+    const g = fakeGas(big, 10);
+    const progress = vi.fn();
+    const buf = await loadEbook(ID, 'v1', tickets(), progress, { gas: g.fn, idb });
+    expect([...new Uint8Array(buf)]).toEqual(big);
+    expect(g.calls.filter((c) => c.action === 'ebook.chunk')).toHaveLength(2);
+    expect(progress).toHaveBeenLastCalledWith({ done: 5, total: 5, cached: false });
+    const keys = await new Promise<string[]>((resolve, reject) => {
+      const req = idb.open('hdm_ebooks', 1);
+      req.onsuccess = () => {
+        const r = req.result.transaction('files').objectStore('files').getAllKeys();
+        r.onsuccess = () => resolve(r.result as string[]);
+        r.onerror = () => reject(r.error);
+      };
+    });
+    expect(keys).toEqual([`${ID}:v1`]); // chunk entries dropped once the whole file is cached
   });
 
   it('falls back to the network when IndexedDB throws', async () => {
