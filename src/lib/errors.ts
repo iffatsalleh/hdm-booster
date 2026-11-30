@@ -25,6 +25,7 @@ const REASONS: Record<string, string> = {
   data_tidak_sah: 'Maklumat tidak lengkap atau tidak sah. Semak semula dan cuba lagi.',
   tarikh_tidak_sah: 'Rekod hanya boleh diisi untuk hari ini dan 7 hari lepas.',
   kosong: 'Isi sekurang-kurangnya satu maklumat sebelum simpan.',
+  ukuran_wajib: 'Rekod pertama: sila isi tinggi dan ukuran lilit lengan, dada, pinggang, pinggul dan paha.',
   tidak_sah: 'Kod tidak sah. Semak semula kod anda.',
   sudah_digunakan: 'Kod ini telah digunakan.',
   dibatalkan: 'Kod ini telah dibatalkan, sila hubungi admin.',

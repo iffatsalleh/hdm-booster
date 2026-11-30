@@ -1,13 +1,14 @@
 // #/rekod: daily tracker, open to every registered participant (no package or challenge gate).
-// Pick a day (today + 7 back), fill what you have, save. A save that fails on the network is kept on the device
-// ("Belum dihantar") and sent again automatically; the history below shows the last entries and the streak.
+// A month calendar on top shows each day's weight; tap a day (today + 7 back) to fill it, save returns to the
+// calendar. Height + body measurements are required on the first record only. A save that fails on the network is
+// kept on the device ("Belum dihantar") and sent again automatically.
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import { api } from '../lib/api';
 import { ApiError, bm } from '../lib/errors';
 import { todayMYT, formatDMY } from '../lib/dates';
 import {
-  dayLabel, editableDates, emptyForm, fastingHours, flushPending, formFromLog, readPending, streak, toPayload,
-  writePending, type DailyLog, type Payload, type RekodForm,
+  canEdit, cellText, dayLabel, emptyForm, fastingHours, flushPending, formFromLog, MEASURES, monthGrid, monthName,
+  readPending, shiftMonth, streak, toPayload, writePending, type DailyLog, type Payload, type RekodForm,
 } from '../lib/rekod';
 import { useSession } from '../state/session';
 import { Layout } from '../ui/Layout';
@@ -22,42 +23,38 @@ const retryable = (e: unknown) =>
 
 const sendLog = (date: string, p: Payload) => api<{ log: DailyLog }>('PUT', `/api/rekod/${date}`, p);
 
-const fmt = (n: number | null, unit: string) => (n === null || n === undefined ? null : `${n} ${unit}`);
+const fmt = (n: number | null | undefined, unit: string) => (n === null || n === undefined ? null : `${n} ${unit}`);
 
-function summary(l: DailyLog): string {
-  const parts = [
-    fmt(l.weight_kg, 'kg'), fmt(l.protein_g, 'g protein'), fmt(l.water_l, 'L air'),
-    l.eat_start && l.eat_end ? `puasa ${fastingHours(l.eat_start, l.eat_end)} j` : null,
-    l.exercise ? `senaman${l.exercise_min ? ` ${l.exercise_min} min` : ''}` : null,
-    fmt(l.sleep_h, 'j tidur'),
-  ].filter(Boolean);
-  return parts.join(' · ') || (l.note ? 'Nota sahaja' : '—');
-}
+type RekodData = { logs: DailyLog[]; needs_measurements: boolean; start_weight_kg: number | null; height_cm: number | null };
+
+const WEEKDAYS = ['I', 'S', 'R', 'K', 'J', 'S', 'A'];
 
 export function Rekod() {
   const s = useSession();
   const uid = s.user?.uid ?? '';
   const today = todayMYT();
-  const dates = useMemo(() => editableDates(today), [today]);
-  const [logs, setLogs] = useState<DailyLog[] | null>(null);
+  const [data, setData] = useState<RekodData | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
-  const [date, setDate] = useState(today);
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [date, setDate] = useState<string | null>(null); // null = calendar view
+  const [editing, setEditing] = useState(false); // a filled day opens read-only until "Edit"
   const [form, setForm] = useState<RekodForm>(emptyForm());
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [pending, setPending] = useState<Record<string, Payload>>(() => (uid ? readPending(uid) : {}));
   const proteinTarget = Number(s.profile?.protein_target_g) || null;
 
+  const logs = data?.logs ?? null;
   const byDate = useMemo(() => new Map((logs ?? []).map((l) => [l.log_date, l])), [logs]);
+  const needMeasures = !!data?.needs_measurements;
 
   const load = async () => {
     setLoadErr(null);
     try {
-      const r = await api<{ logs: DailyLog[] }>('GET', '/api/rekod');
-      setLogs(r.logs ?? []);
+      setData(await api<RekodData>('GET', '/api/rekod'));
     } catch (e) {
       setLoadErr(bm(e));
-      setLogs((cur) => cur ?? []);
+      setData((cur) => cur ?? { logs: [], needs_measurements: false, start_weight_kg: null, height_cm: null });
     }
   };
 
@@ -79,17 +76,27 @@ export function Rekod() {
     return () => window.removeEventListener('online', online);
   }, [uid]);
 
-  // the form follows the chosen day: a queued (unsent) entry wins over the saved one
-  useEffect(() => {
-    const q = pending[date];
-    setForm(q ? formFromLog({ log_date: date, ...q }) : formFromLog(byDate.get(date)));
+  const open = (d: string, edit = false) => {
+    const q = pending[d];
+    setEditing(edit || (!q && !byDate.has(d)));
+    const f = q ? formFromLog({ log_date: d, ...q }) : formFromLog(byDate.get(d));
+    // first record: start from the height already given at onboarding
+    if (!f.height_cm && data?.height_cm) f.height_cm = String(Number(data.height_cm));
+    setForm(f);
     setErr(null);
-  }, [date, logs]);
+    setDate(d);
+    window.scrollTo({ top: 0 });
+  };
+  const close = () => {
+    setDate(null);
+    window.scrollTo({ top: 0 });
+  };
 
   const set = <K extends keyof RekodForm>(k: K, v: RekodForm[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   const save = async () => {
-    const r = toPayload(form);
+    if (!date) return;
+    const r = toPayload(form, { requireMeasures: needMeasures });
     if (!r.ok) {
       setErr(r.error);
       return;
@@ -98,8 +105,11 @@ export function Rekod() {
     setSaving(true);
     try {
       const res = await sendLog(date, r.payload);
-      setLogs((cur) => [res.log, ...(cur ?? []).filter((l) => l.log_date !== date)]
-        .sort((a, b) => (a.log_date < b.log_date ? 1 : -1)));
+      setData((cur) => {
+        const base = cur ?? { logs: [], needs_measurements: false, start_weight_kg: null, height_cm: null };
+        const next = [res.log, ...base.logs.filter((l) => l.log_date !== date)].sort((a, b) => (a.log_date < b.log_date ? 1 : -1));
+        return { ...base, logs: next, needs_measurements: base.needs_measurements && MEASURES.some(([k]) => res.log[k] == null) };
+      });
       const q = readPending(uid);
       if (q[date]) {
         delete q[date];
@@ -108,12 +118,14 @@ export function Rekod() {
       }
       const hit = proteinTarget && r.payload.protein_g !== null && r.payload.protein_g >= proteinTarget;
       toast(`${date === today ? 'Rekod hari ini' : `Rekod ${formatDMY(date)}`} disimpan.${hit ? ' ✓ Sasaran protein dicapai!' : ''}`);
+      close();
     } catch (e) {
       if (retryable(e)) {
         const q = { ...readPending(uid), [date]: r.payload };
         writePending(uid, q);
         setPending(q);
         toast('Tiada sambungan. Rekod disimpan dalam telefon dan akan dihantar automatik.', 'yellow', 6000);
+        close();
       } else {
         setErr(bm(e));
       }
@@ -122,109 +134,204 @@ export function Rekod() {
     }
   };
 
-  const saved = byDate.get(date);
-  const isPending = !!pending[date];
-  const fast = form.eat_start && form.eat_end ? fastingHours(form.eat_start, form.eat_end) : null;
   const days = streak((logs ?? []).map((l) => l.log_date), today);
 
+  // ---------- read-only view of a filled day ----------
+  if (date && !editing) {
+    const q = pending[date];
+    const l: DailyLog | undefined = q ? { log_date: date, ...q } : byDate.get(date);
+    const rows: [string, string | null][] = l ? [
+      ['Berat', fmt(l.weight_kg, 'kg')], ['Protein', fmt(l.protein_g, 'g')], ['Kalori', fmt(l.kcal, 'kcal')],
+      ['Air', fmt(l.water_l, 'liter')],
+      ['Tetingkap makan', l.eat_start && l.eat_end ? `${l.eat_start}–${l.eat_end} (puasa ${fastingHours(l.eat_start, l.eat_end)} jam)` : null],
+      ['Senaman', l.exercise === true ? ['Ya', l.exercise_type, l.exercise_min ? `${l.exercise_min} minit` : null].filter(Boolean).join(' · ') : l.exercise === false ? 'Tidak' : null],
+      ['Tidur', fmt(l.sleep_h, 'jam')], ['Mood / tenaga', l.mood ? `${l.mood} / 5` : null],
+      ...MEASURES.map(([k, label]) => [label, fmt(l[k] ?? null, 'cm')] as [string, string | null]),
+      ['Nota', l.note],
+    ] : [];
+    const editable = canEdit(date, today);
+    return (
+      <Layout route="rekod" title={`Rekod ${formatDMY(date)}`} subtitle={dayLabel(date, today)} back="#/rekod">
+        <Card>
+          <div class="row" style="justify-content:space-between">
+            <h2 style="font-size:16px"><i class="ph-fill ph-check-circle" style="color:var(--green, #16a34a)" aria-hidden="true" /> Rekod diisi</h2>
+            {q ? <span class="badge yellow">Belum dihantar</span> : <span class="badge green">Disimpan</span>}
+          </div>
+          <dl style="margin-top:10px">
+            {rows.filter(([, v]) => v).map(([k, v]) => (
+              <div key={k} class="li" style="padding:8px 0"><dt class="small muted">{k}</dt><dd class="small" style="font-weight:700;text-align:right;overflow-wrap:anywhere">{v}</dd></div>
+            ))}
+          </dl>
+        </Card>
+        {editable ? (
+          <Button block variant="outline" icon="ph-bold ph-pencil-simple" style="margin-top:12px" onClick={() => open(date, true)}>Edit rekod</Button>
+        ) : (
+          <p class="tiny muted" style="margin-top:10px;text-align:center">Rekod lebih 7 hari tidak boleh diubah.</p>
+        )}
+        <Button block variant="ghost" icon="ph-bold ph-calendar-blank" style="margin-top:6px" onClick={close}>Kembali ke kalendar</Button>
+      </Layout>
+    );
+  }
+
+  // ---------- form view ----------
+  if (date) {
+    const saved = byDate.get(date);
+    const isPending = !!pending[date];
+    const fast = form.eat_start && form.eat_end ? fastingHours(form.eat_start, form.eat_end) : null;
+    return (
+      <Layout route="rekod" title={`Rekod ${formatDMY(date)}`} subtitle={dayLabel(date, today)} back="#/rekod">
+        <div class="row" style="justify-content:space-between">
+          <Button variant="ghost" sm icon="ph-bold ph-calendar-blank" onClick={close}>Kembali ke kalendar</Button>
+          {isPending ? <span class="badge yellow">Belum dihantar</span> : saved ? <span class="badge green">Disimpan</span> : null}
+        </div>
+
+        <Card style="margin-top:10px">
+          <h2 style="font-size:16px">Ukuran badan</h2>
+          <p class="tiny muted" style="margin-top:4px">
+            {needMeasures
+              ? <b>Wajib untuk rekod pertama: isi tinggi dan semua ukuran lilit (cm).</b>
+              : 'Pilihan. Isi bila anda mengukur semula (cth. setiap minggu).'}
+          </p>
+          <div style="margin-top:10px">
+            {MEASURES.map(([k, label]) => (
+              <NumField key={k} id={`rk-${k}`} label={needMeasures ? label : <>{label} <span class="subtle">(opsyen)</span></>}
+                unit="cm" decimal value={form[k]} onInput={(v) => set(k, v)} />
+            ))}
+          </div>
+        </Card>
+
+        <Card style="margin-top:12px">
+          <h2 style="font-size:16px">Harian</h2>
+          <p class="tiny muted" style="margin-top:4px">Isi apa yang ada sahaja.</p>
+          <div style="margin-top:12px">
+            <NumField id="rk-w" label="Berat" unit="kg" decimal placeholder="cth. 75.5" value={form.weight_kg} onInput={(v) => set('weight_kg', v)} />
+            <NumField id="rk-p" label="Protein" unit="g" placeholder={proteinTarget ? `sasaran ${proteinTarget}` : 'cth. 120'}
+              value={form.protein_g} onInput={(v) => set('protein_g', v)} />
+            <NumField id="rk-k" label={<>Kalori <span class="subtle">(opsyen)</span></>} unit="kcal" placeholder="cth. 1800"
+              value={form.kcal} onInput={(v) => set('kcal', v)} />
+            <NumField id="rk-a" label="Air" unit="liter" decimal placeholder="cth. 2.5" value={form.water_l} onInput={(v) => set('water_l', v)} />
+
+            <div class="field">
+              <label>Tetingkap makan (IF)</label>
+              <div class="row" style="gap:8px">
+                <input class="input" type="time" aria-label="Mula makan" value={form.eat_start}
+                  onInput={(e) => set('eat_start', (e.currentTarget as HTMLInputElement).value)} />
+                <span class="small muted">hingga</span>
+                <input class="input" type="time" aria-label="Tamat makan" value={form.eat_end}
+                  onInput={(e) => set('eat_end', (e.currentTarget as HTMLInputElement).value)} />
+              </div>
+              {fast !== null ? <p class="hint">Puasa <b>{fast} jam</b></p> : null}
+            </div>
+
+            <Seg id="rk-ex" label="Senaman" value={form.exercise} options={[['ya', 'Ya'], ['tidak', 'Tidak']]}
+              onChange={(v) => set('exercise', v)} />
+            {form.exercise === 'ya' ? (
+              <>
+                <Field id="rk-ext" label="Jenis senaman" placeholder="cth. Gym, jalan kaki" value={form.exercise_type}
+                  onInput={(v) => set('exercise_type', v)} />
+                <NumField id="rk-exm" label="Tempoh" unit="minit" placeholder="cth. 45" value={form.exercise_min}
+                  onInput={(v) => set('exercise_min', v)} />
+              </>
+            ) : null}
+
+            <NumField id="rk-s" label="Tidur" unit="jam" decimal placeholder="cth. 7" value={form.sleep_h} onInput={(v) => set('sleep_h', v)} />
+            <Seg id="rk-m" label="Mood / tenaga (1 rendah – 5 tinggi)" value={form.mood}
+              options={[['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']]} onChange={(v) => set('mood', v)} />
+            <div class="field">
+              <label for="rk-n">Nota <span class="subtle">(opsyen)</span></label>
+              <textarea id="rk-n" class="input" rows={3} maxLength={500} style="height:auto;padding-top:10px"
+                value={form.note} onInput={(e) => set('note', (e.currentTarget as HTMLTextAreaElement).value)} />
+            </div>
+          </div>
+        </Card>
+
+        {err ? <p class="error" role="alert" style="margin-top:10px"><i class="ph-fill ph-warning-circle" aria-hidden="true" /><span>{err}</span></p> : null}
+        <Button block loading={saving} icon="ph-bold ph-floppy-disk" onClick={() => void save()} style="margin-top:12px">
+          {saved || isPending ? 'Kemas kini rekod' : 'Simpan rekod'}
+        </Button>
+        <Button block variant="ghost" onClick={close} style="margin-top:6px">Batal</Button>
+      </Layout>
+    );
+  }
+
+  // ---------- calendar view ----------
+  const weeks = monthGrid(month);
+  const thisMonth = today.slice(0, 7);
+  const chosen = byDate.get(today);
   return (
     <Layout route="rekod">
       <h1 style="font-size:24px">Rekod harian</h1>
       <p class="small muted" style="margin-top:2px">
-        {days > 0 ? <><b>{days} hari</b> berturut-turut. Teruskan!</> : 'Isi rekod setiap hari untuk bina streak anda.'}
+        {days > 0 ? <><b>{days} hari</b> berturut-turut. Teruskan!</> : 'Tekan tarikh pada kalendar untuk isi rekod.'}
       </p>
-
-      <div class="row" style="gap:6px;overflow-x:auto;margin-top:12px;padding-bottom:4px" role="tablist" aria-label="Pilih hari">
-        {dates.map((d) => {
-          const on = d === date;
-          const mark = pending[d] ? 'ph-cloud-slash' : byDate.has(d) ? 'ph-check-circle' : null;
-          return (
-            <button key={d} type="button" role="tab" aria-selected={on} class={'chip' + (on ? ' on' : '')}
-              style={`flex:none;cursor:pointer;${on ? 'background:var(--navy);color:#fff;border-color:var(--navy)' : ''}`}
-              onClick={() => setDate(d)}>
-              {mark ? <i class={`ph-fill ${mark}`} aria-hidden="true" /> : null} {dayLabel(d, today)}
-            </button>
-          );
-        })}
-      </div>
 
       <Card style="margin-top:12px">
         <div class="row" style="justify-content:space-between">
-          <h2 style="font-size:16px">{date === today ? 'Hari ini' : dayLabel(date, today)} · {formatDMY(date)}</h2>
-          {isPending ? <span class="badge yellow">Belum dihantar</span> : saved ? <span class="badge green">Disimpan</span> : null}
+          <button type="button" class="btn ghost sm" aria-label="Bulan sebelum" onClick={() => setMonth(shiftMonth(month, -1))}>
+            <i class="ph-bold ph-caret-left" aria-hidden="true" />
+          </button>
+          <h2 style="font-size:16px">{monthName(month)}</h2>
+          <button type="button" class="btn ghost sm" aria-label="Bulan seterusnya" disabled={month >= thisMonth}
+            onClick={() => setMonth(shiftMonth(month, 1))}>
+            <i class="ph-bold ph-caret-right" aria-hidden="true" />
+          </button>
         </div>
-        <p class="tiny muted" style="margin-top:4px">Isi apa yang ada sahaja. Semua ruangan pilihan.</p>
-
-        <div style="margin-top:12px">
-          <NumField id="rk-w" label="Berat" unit="kg" decimal placeholder="cth. 75.5" value={form.weight_kg} onInput={(v) => set('weight_kg', v)} />
-          <NumField id="rk-p" label="Protein" unit="g" placeholder={proteinTarget ? `sasaran ${proteinTarget}` : 'cth. 120'}
-            value={form.protein_g} onInput={(v) => set('protein_g', v)} />
-          <NumField id="rk-k" label={<>Kalori <span class="subtle">(opsyen)</span></>} unit="kcal" placeholder="cth. 1800"
-            value={form.kcal} onInput={(v) => set('kcal', v)} />
-          <NumField id="rk-a" label="Air" unit="liter" decimal placeholder="cth. 2.5" value={form.water_l} onInput={(v) => set('water_l', v)} />
-
-          <div class="field">
-            <label>Tetingkap makan (IF)</label>
-            <div class="row" style="gap:8px">
-              <input class="input" type="time" aria-label="Mula makan" value={form.eat_start}
-                onInput={(e) => set('eat_start', (e.currentTarget as HTMLInputElement).value)} />
-              <span class="small muted">hingga</span>
-              <input class="input" type="time" aria-label="Tamat makan" value={form.eat_end}
-                onInput={(e) => set('eat_end', (e.currentTarget as HTMLInputElement).value)} />
-            </div>
-            {fast !== null ? <p class="hint">Puasa <b>{fast} jam</b></p> : null}
-          </div>
-
-          <Seg id="rk-ex" label="Senaman" value={form.exercise} options={[['ya', 'Ya'], ['tidak', 'Tidak']]}
-            onChange={(v) => set('exercise', v)} />
-          {form.exercise === 'ya' ? (
-            <>
-              <Field id="rk-ext" label="Jenis senaman" placeholder="cth. Gym, jalan kaki" value={form.exercise_type}
-                onInput={(v) => set('exercise_type', v)} />
-              <NumField id="rk-exm" label="Tempoh" unit="minit" placeholder="cth. 45" value={form.exercise_min}
-                onInput={(v) => set('exercise_min', v)} />
-            </>
-          ) : null}
-
-          <NumField id="rk-s" label="Tidur" unit="jam" decimal placeholder="cth. 7" value={form.sleep_h} onInput={(v) => set('sleep_h', v)} />
-          <Seg id="rk-m" label="Mood / tenaga (1 rendah – 5 tinggi)" value={form.mood}
-            options={[['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '5']]} onChange={(v) => set('mood', v)} />
-          <div class="field">
-            <label for="rk-n">Nota <span class="subtle">(opsyen)</span></label>
-            <textarea id="rk-n" class="input" rows={3} maxLength={500} style="height:auto;padding-top:10px"
-              value={form.note} onInput={(e) => set('note', (e.currentTarget as HTMLTextAreaElement).value)} />
-          </div>
+        <table style="width:100%;border-collapse:separate;border-spacing:3px;table-layout:fixed;margin-top:8px" role="grid" aria-label={`Kalendar ${monthName(month)}`}>
+          <thead>
+            <tr>{WEEKDAYS.map((w, i) => <th key={i} class="tiny muted" style="font-weight:700;text-align:center">{w}</th>)}</tr>
+          </thead>
+          <tbody>
+            {weeks.map((wk, i) => (
+              <tr key={i}>
+                {wk.map((d, j) => {
+                  if (!d) return <td key={j} />;
+                  const l = byDate.get(d);
+                  const q = pending[d];
+                  const text = q ? (q.weight_kg !== null ? `${q.weight_kg}` : '✓') : cellText(l);
+                  const editable = canEdit(d, today);
+                  const isToday = d === today;
+                  const bg = q ? 'var(--yellow-50, #fff8e1)' : l ? 'var(--green-50, #e8f7ee)' : editable ? '#fff' : 'transparent';
+                  const border = isToday ? '2px solid var(--blue, #2563eb)' : editable ? '1px solid #e2e8f0' : '1px solid transparent';
+                  return (
+                    <td key={j} style="padding:0">
+                      <button type="button" disabled={!editable && !l}
+                        aria-label={`${formatDMY(d)}${text ? `, ${text === '✓' ? 'ada rekod' : `${text} kg`}` : ''}${q ? ', belum dihantar' : ''}`}
+                        onClick={() => (editable || l ? open(d) : undefined)}
+                        style={`width:100%;min-height:48px;border-radius:10px;border:${border};background:${bg};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px;cursor:${editable || l ? 'pointer' : 'default'};color:${editable || l ? 'inherit' : '#cbd5e1'}`}>
+                        <span class="tiny" style="font-weight:700">{Number(d.slice(8))}</span>
+                        {text ? <span class="num" style="font-size:10px;font-weight:700;line-height:1">{text}</span> : null}
+                      </button>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <div class="row tiny muted" style="gap:12px;flex-wrap:wrap;margin-top:8px">
+          <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--green-50, #e8f7ee);border:1px solid #cbd5e1" /> Ada rekod (berat kg)</span>
+          <span><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--yellow-50, #fff8e1);border:1px solid #cbd5e1" /> Belum dihantar</span>
+          <span>Boleh isi: hari ini &amp; 7 hari lepas</span>
         </div>
-
-        {err ? <p class="error" role="alert"><i class="ph-fill ph-warning-circle" aria-hidden="true" /><span>{err}</span></p> : null}
-        <Button block loading={saving} icon="ph-bold ph-floppy-disk" onClick={() => void save()} style="margin-top:8px">
-          {saved || isPending ? 'Kemas kini rekod' : 'Simpan rekod'}
-        </Button>
-      </Card>
-
-      <Card style="margin-top:12px">
-        <h3 style="font-size:16px">Sejarah</h3>
         {loadErr ? (
           <p class="small" style="margin-top:8px;color:var(--red-d)">{loadErr} <a href="#/rekod" onClick={(e) => { e.preventDefault(); void load(); }}>Cuba lagi</a></p>
         ) : null}
-        {logs === null ? <p class="small muted" style="margin-top:8px">Memuatkan…</p> : null}
-        {logs && logs.length === 0 && !loadErr ? (
-          <p class="small muted" style="margin-top:8px">Belum ada rekod. Mulakan rekod pertama anda hari ini.</p>
-        ) : null}
-        {(logs ?? []).slice(0, 30).map((l) => {
-          const editable = dates.includes(l.log_date);
-          return (
-            <div key={l.log_date} class="li" style={editable ? 'cursor:pointer' : undefined}
-              onClick={editable ? () => { setDate(l.log_date); window.scrollTo({ top: 0, behavior: 'smooth' }); } : undefined}>
-              <div style="min-width:0">
-                <b class="small">{formatDMY(l.log_date)}</b>
-                <p class="tiny muted" style="overflow-wrap:anywhere">{summary(l)}</p>
-              </div>
-              {editable ? <i class="ph-bold ph-pencil-simple subtle" aria-hidden="true" /> : null}
-            </div>
-          );
-        })}
+        {!data ? <p class="small muted" style="margin-top:8px">Memuatkan…</p> : null}
       </Card>
+
+      {chosen || pending[today] ? (
+        <Card style="margin-top:12px">
+          <div class="row" style="justify-content:space-between;gap:10px">
+            <p class="small"><i class="ph-fill ph-check-circle" style="color:var(--green, #16a34a)" aria-hidden="true" /> <b>Rekod hari ini sudah diisi.</b></p>
+            <Button sm variant="outline" icon="ph-bold ph-pencil-simple" onClick={() => open(today, true)}>Edit</Button>
+          </div>
+        </Card>
+      ) : (
+        <Button block icon="ph-bold ph-plus" style="margin-top:12px" onClick={() => open(today)}>Isi rekod hari ini</Button>
+      )}
+      {needMeasures && data ? (
+        <p class="tiny muted" style="margin-top:6px;text-align:center">Rekod pertama perlukan tinggi dan ukuran lilit badan.</p>
+      ) : null}
       <HealthNote />
     </Layout>
   );

@@ -8,6 +8,9 @@ import { countdownParts, ebookStats, firstName, heroMode, packageLabel, phaseInd
 import { formatDMY, todayMYT } from '../lib/dates';
 import { fillTemplate, waLink } from '../lib/wa';
 import { DEFAULT_SUPPORT_WA } from '../lib/config';
+import { api } from '../lib/api';
+import { weightSeries, type DailyLog } from '../lib/rekod';
+import { WeightChart } from '../ui/WeightChart';
 
 const PHASE_LABEL: Record<string, string> = { rejab: 'Rejab', syaaban: 'Syaaban', ramadan: 'Ramadan' };
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -42,6 +45,19 @@ function Countdown({ c }: { c: ReturnType<typeof countdownParts> }) {
       </div>
     </>
   );
+}
+
+/** Weight chart data from GET /api/rekod (logs + onboarding start weight). Quiet on failure: the card says why. */
+function useWeights() {
+  const [d, setD] = useState<{ logs: DailyLog[]; start: number | null } | null>(null);
+  useEffect(() => {
+    let live = true;
+    api<{ logs: DailyLog[]; start_weight_kg: number | null }>('GET', '/api/rekod')
+      .then((r) => live && setD({ logs: r.logs ?? [], start: r.start_weight_kg != null ? Number(r.start_weight_kg) : null }))
+      .catch(() => live && setD({ logs: [], start: null }));
+    return () => { live = false; };
+  }, []);
+  return d;
 }
 
 function Hero({ batch, name }: { batch: Batch | null; name: string }) {
@@ -89,11 +105,14 @@ export function Home() {
     setting(s, 'wa_upgrade_text', 'Salam, saya ingin naik taraf ke Pakej Complete HDM BOOSTER. Emel pendaftaran: {emel}'),
     { emel: s.profile?.email ?? '' },
   );
-  const opens = s.batch ? formatDMY(s.batch.program_start) : '10/12/2026';
   const hasTdee = ent.has('tdee');
+  const w = useWeights();
+  const start = w?.start ?? (Number(s.profile?.start_weight_kg) || null);
 
   return (
     <Layout route="home">
+      {w ? <WeightChart points={weightSeries(w.logs, start)} startKg={start} /> : <section class="card"><p class="small muted">Memuatkan graf berat…</p></section>}
+      <div style="height:12px" />
       <Hero batch={s.batch} name={firstName(s.profile?.full_name)} />
 
       <div class="section-title">

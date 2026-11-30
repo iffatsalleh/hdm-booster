@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
-  canEdit, dayLabel, editableDates, emptyForm, fastingHours, flushPending, formFromLog, readPending, streak, toPayload,
+  canEdit, cellText, monthGrid, monthName, shiftMonth, weightSeries, MEASURE_REQUIRED_MSG, dayLabel, editableDates, emptyForm, fastingHours, flushPending, formFromLog, readPending, streak, toPayload,
   writePending, type RekodForm,
 } from '../../src/lib/rekod';
 
@@ -70,7 +70,8 @@ describe('dates', () => {
 
 describe('pending queue', () => {
   const p = { weight_kg: 80, protein_g: null, kcal: null, water_l: null, eat_start: null, eat_end: null, exercise: null,
-    exercise_type: null, exercise_min: null, sleep_h: null, mood: null, note: null };
+    exercise_type: null, exercise_min: null, sleep_h: null, mood: null, note: null,
+    arm_cm: null, waist_cm: null, hip_cm: null, chest_cm: null, thigh_cm: null, height_cm: null };
   it('sends queued saves and clears them', async () => {
     const st = mem();
     writePending('u1', { '2026-12-09': p, '2026-12-10': p }, st);
@@ -91,5 +92,50 @@ describe('pending queue', () => {
     const st = mem();
     writePending('u1', { '2026-12-09': p }, st);
     expect(readPending('u2', st)).toEqual({});
+  });
+});
+
+describe('measurements (first record only)', () => {
+  const all = { height_cm: '170', arm_cm: '32', chest_cm: '98', waist_cm: '90', hip_cm: '100', thigh_cm: '55' };
+  it('required when asked, all six', () => {
+    expect(toPayload(form({ weight_kg: '80' }), { requireMeasures: true })).toEqual({ ok: false, error: MEASURE_REQUIRED_MSG });
+    expect(toPayload(form({ weight_kg: '80', ...all, thigh_cm: '' }), { requireMeasures: true }).ok).toBe(false);
+    const r = toPayload(form({ weight_kg: '80', ...all }), { requireMeasures: true });
+    expect(r.ok && r.payload).toMatchObject({ height_cm: 170, arm_cm: 32, thigh_cm: 55 });
+  });
+  it('optional afterwards, but still range-checked', () => {
+    expect(toPayload(form({ weight_kg: '80' })).ok).toBe(true);
+    expect(toPayload(form({ arm_cm: '5' })).ok).toBe(false);
+    expect(toPayload(form({ waist_cm: '88.5' })).ok).toBe(true);
+  });
+});
+
+describe('calendar', () => {
+  it('Monday-first weeks with blanks outside the month', () => {
+    const g = monthGrid('2026-12'); // 1 Dec 2026 is a Tuesday
+    expect(g[0]).toEqual([null, '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06']);
+    expect(g.flat().filter(Boolean)).toHaveLength(31);
+    expect(g.every((w) => w.length === 7)).toBe(true);
+  });
+  it('month navigation and names', () => {
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01');
+    expect(shiftMonth('2026-01', -1)).toBe('2025-12');
+    expect(monthName('2026-12')).toBe('Disember 2026');
+  });
+  it('cell text shows the weight, or a tick for a day without weight', () => {
+    expect(cellText({ weight_kg: 78.4 })).toBe('78.4');
+    expect(cellText({ weight_kg: null })).toBe('✓');
+    expect(cellText(undefined)).toBeNull();
+  });
+});
+
+describe('weightSeries', () => {
+  it('oldest first, start weight prepended the day before the first log', () => {
+    const s = weightSeries([
+      { log_date: '2026-12-12', weight_kg: 78 }, { log_date: '2026-12-10', weight_kg: 79 }, { log_date: '2026-12-11', weight_kg: null },
+    ], 80);
+    expect(s).toEqual([{ date: '2026-12-09', kg: 80 }, { date: '2026-12-10', kg: 79 }, { date: '2026-12-12', kg: 78 }]);
+    expect(weightSeries([], 80)).toEqual([]);
+    expect(weightSeries([{ log_date: '2026-12-10', weight_kg: 79 }], null)).toEqual([{ date: '2026-12-10', kg: 79 }]);
   });
 });

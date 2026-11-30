@@ -126,8 +126,16 @@ export async function mockApi<T>(method: string, path: string, body?: unknown): 
   const readLogs = (): Record<string, unknown>[] => {
     try { return JSON.parse(localStorage.getItem(LOGS_K) ?? '[]'); } catch { return []; }
   };
+  const MEAS = ['arm_cm', 'waist_cm', 'hip_cm', 'chest_cm', 'thigh_cm', 'height_cm'];
+  const needsMeas = () => !readLogs().some((l) => MEAS.every((k) => l[k] != null));
+  const prof = (me.profile ?? {}) as Record<string, unknown>;
   if (key === 'GET /api/rekod') {
-    return { logs: readLogs().sort((x, y) => (String(x.log_date) < String(y.log_date) ? 1 : -1)) } as T;
+    return {
+      logs: readLogs().sort((x, y) => (String(x.log_date) < String(y.log_date) ? 1 : -1)),
+      needs_measurements: needsMeas(),
+      start_weight_kg: prof.start_weight_kg ?? null,
+      height_cm: prof.height_cm ?? null,
+    } as T;
   }
   const rk = /^PUT \/api\/rekod\/(\d{4}-\d{2}-\d{2})$/.exec(key);
   if (rk) {
@@ -135,10 +143,13 @@ export async function mockApi<T>(method: string, path: string, body?: unknown): 
     const diff = (Date.parse(today) - Date.parse(rk[1])) / 864e5;
     if (diff < 0 || diff > 7) fail(400, 'tarikh_tidak_sah', 'Rekod hanya boleh diisi untuk hari ini dan 7 hari lepas.');
     const fields = ['weight_kg', 'protein_g', 'kcal', 'water_l', 'eat_start', 'eat_end', 'exercise', 'exercise_type',
-      'exercise_min', 'sleep_h', 'mood', 'note'];
+      'exercise_min', 'sleep_h', 'mood', 'note', ...MEAS];
     const log: Record<string, unknown> = { log_date: rk[1], updated_at: new Date().toISOString() };
     for (const f of fields) log[f] = b[f] ?? null;
     if (fields.every((f) => log[f] === null)) fail(400, 'kosong', 'Isi sekurang-kurangnya satu maklumat sebelum simpan.');
+    if (needsMeas() && MEAS.some((k) => log[k] === null)) {
+      fail(400, 'ukuran_wajib', 'Rekod pertama: sila isi tinggi dan ukuran lilit lengan, dada, pinggang, pinggul dan paha.');
+    }
     const w = log.weight_kg as number | null;
     if (w !== null && (w < 20 || w > 400)) fail(400, 'data_tidak_sah');
     localStorage.setItem(LOGS_K, JSON.stringify([...readLogs().filter((l) => l.log_date !== rk[1]), log]));

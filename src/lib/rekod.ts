@@ -15,16 +15,30 @@ export type DailyLog = {
   sleep_h: number | null;
   mood: number | null;
   note: string | null;
+  arm_cm?: number | null;
+  waist_cm?: number | null;
+  hip_cm?: number | null;
+  chest_cm?: number | null;
+  thigh_cm?: number | null;
+  height_cm?: number | null;
   updated_at?: string;
 };
+
+/** Body measurements (cm) + height: all required on the first record only. */
+export const MEASURES = [
+  ['height_cm', 'Tinggi'], ['arm_cm', 'Lilit lengan'], ['chest_cm', 'Lilit dada'], ['waist_cm', 'Lilit pinggang'],
+  ['hip_cm', 'Lilit pinggul'], ['thigh_cm', 'Lilit paha'],
+] as const;
+export type MeasureKey = (typeof MEASURES)[number][0];
 
 /** Form state: every field as typed text ('' = empty), exercise as 'ya' | 'tidak' | ''. */
 export type RekodForm = {
   weight_kg: string; protein_g: string; kcal: string; water_l: string; eat_start: string; eat_end: string;
   exercise: '' | 'ya' | 'tidak'; exercise_type: string; exercise_min: string; sleep_h: string; mood: string; note: string;
+  arm_cm: string; waist_cm: string; hip_cm: string; chest_cm: string; thigh_cm: string; height_cm: string;
 };
 
-export type Payload = Omit<DailyLog, 'log_date' | 'updated_at'>;
+export type Payload = Omit<DailyLog, 'log_date' | 'updated_at' | MeasureKey> & Record<MeasureKey, number | null>;
 
 export const EDIT_DAYS = 7;
 const DAY_MS = 86_400_000;
@@ -32,6 +46,7 @@ const DAY_MS = 86_400_000;
 export const emptyForm = (): RekodForm => ({
   weight_kg: '', protein_g: '', kcal: '', water_l: '', eat_start: '', eat_end: '', exercise: '', exercise_type: '',
   exercise_min: '', sleep_h: '', mood: '', note: '',
+  arm_cm: '', waist_cm: '', hip_cm: '', chest_cm: '', thigh_cm: '', height_cm: '',
 });
 
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v));
@@ -44,6 +59,8 @@ export function formFromLog(l: DailyLog | null | undefined): RekodForm {
     exercise: l.exercise === true ? 'ya' : l.exercise === false ? 'tidak' : '',
     exercise_type: str(l.exercise_type), exercise_min: str(l.exercise_min), sleep_h: str(l.sleep_h),
     mood: str(l.mood), note: str(l.note),
+    arm_cm: str(l.arm_cm), waist_cm: str(l.waist_cm), hip_cm: str(l.hip_cm), chest_cm: str(l.chest_cm),
+    thigh_cm: str(l.thigh_cm), height_cm: str(l.height_cm),
   };
 }
 
@@ -55,12 +72,23 @@ const RANGES: Record<string, [number, number, string, boolean]> = {
   water_l: [0, 15, 'Air', false],
   exercise_min: [0, 600, 'Minit senaman', true],
   sleep_h: [0, 24, 'Tidur', false],
+  height_cm: [100, 250, 'Tinggi', false],
+  arm_cm: [10, 80, 'Lilit lengan', false],
+  chest_cm: [40, 250, 'Lilit dada', false],
+  waist_cm: [30, 250, 'Lilit pinggang', false],
+  hip_cm: [40, 250, 'Lilit pinggul', false],
+  thigh_cm: [20, 120, 'Lilit paha', false],
 };
+
+export const MEASURE_REQUIRED_MSG = 'Rekod pertama: sila isi tinggi dan ukuran lilit lengan, dada, pinggang, pinggul dan paha.';
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Validated payload, or the first problem in BM. */
-export function toPayload(f: RekodForm): { ok: true; payload: Payload } | { ok: false; error: string } {
+export function toPayload(
+  f: RekodForm,
+  opts: { requireMeasures?: boolean } = {},
+): { ok: true; payload: Payload } | { ok: false; error: string } {
   const num = (k: keyof typeof RANGES): number | null | string => {
     const raw = (f as Record<string, string>)[k].trim().replace(',', '.');
     if (raw === '') return null;
@@ -99,7 +127,14 @@ export function toPayload(f: RekodForm): { ok: true; payload: Payload } | { ok: 
     sleep_h: out.sleep_h as number | null,
     mood,
     note: note || null,
+    arm_cm: out.arm_cm as number | null,
+    waist_cm: out.waist_cm as number | null,
+    hip_cm: out.hip_cm as number | null,
+    chest_cm: out.chest_cm as number | null,
+    thigh_cm: out.thigh_cm as number | null,
+    height_cm: out.height_cm as number | null,
   };
+  if (opts.requireMeasures && MEASURES.some(([k]) => payload[k] === null)) return { ok: false, error: MEASURE_REQUIRED_MSG };
   const filled = Object.values(payload).some((v) => v !== null);
   if (!filled) return { ok: false, error: 'Isi sekurang-kurangnya satu maklumat sebelum simpan.' };
   return { ok: true, payload };
@@ -209,4 +244,51 @@ export async function flushPending(
   }
   writePending(uid, q, store);
   return { sent, dropped };
+}
+
+// ---------- calendar ----------
+
+/** Weeks (Monday first) of the month holding `ym` (YYYY-MM); days outside the month are null. */
+export function monthGrid(ym: string): (string | null)[][] {
+  const [y, m] = ym.split('-').map(Number);
+  const first = Date.UTC(y, m - 1, 1);
+  const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const lead = (new Date(first).getUTCDay() + 6) % 7; // Monday = 0
+  const cells: (string | null)[] = Array.from({ length: lead }, () => null);
+  for (let d = 1; d <= days; d++) cells.push(`${ym}-${String(d).padStart(2, '0')}`);
+  while (cells.length % 7) cells.push(null);
+  const weeks: (string | null)[][] = [];
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7));
+  return weeks;
+}
+
+export function shiftMonth(ym: string, by: number): string {
+  const [y, m] = ym.split('-').map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + by, 1));
+  return d.toISOString().slice(0, 7);
+}
+
+const BULAN = ['Januari', 'Februari', 'Mac', 'April', 'Mei', 'Jun', 'Julai', 'Ogos', 'September', 'Oktober', 'November', 'Disember'];
+export const monthName = (ym: string) => `${BULAN[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}`;
+
+/** Short text inside a calendar cell: weight if any, else a tick. */
+export function cellText(l: Pick<DailyLog, 'weight_kg'> | undefined): string | null {
+  if (!l) return null;
+  return l.weight_kg !== null && l.weight_kg !== undefined ? `${Number(l.weight_kg)}` : '✓';
+}
+
+// ---------- weight series (Utama chart) ----------
+
+export type WeightPoint = { date: string; kg: number };
+
+/** Weight points oldest first, starting with the onboarding start weight (dated the day before the first log). */
+export function weightSeries(logs: readonly Pick<DailyLog, 'log_date' | 'weight_kg'>[], startKg: number | null): WeightPoint[] {
+  const pts = logs.filter((l) => l.weight_kg !== null && l.weight_kg !== undefined)
+    .map((l) => ({ date: l.log_date, kg: Number(l.weight_kg) }))
+    .sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (startKg && startKg > 0 && pts.length) {
+    const before = isoOf(dayNum(pts[0].date) - 1);
+    return [{ date: before, kg: Number(startKg) }, ...pts];
+  }
+  return pts;
 }
