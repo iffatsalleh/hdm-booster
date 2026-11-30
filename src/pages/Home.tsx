@@ -70,7 +70,7 @@ function Hero({ batch, name }: { batch: Batch | null; name: string }) {
     <section class="hero">
       <i class="ph-fill ph-moon-stars moon" aria-hidden="true" />
       {batch ? <span class="pill-t"><i class="ph-fill ph-moon-stars" aria-hidden="true" /> {batch.name}</span> : null}
-      <h1 style="font-size:24px;margin:14px 0 4px">Assalamualaikum{name ? `, ${name}` : ''}</h1>
+      <h1 style="font-size:24px;margin:14px 0 4px">Hai{name ? `, ${name}` : ''}</h1>
       {m.mode === 'none' ? (
         <p class="small">Maklumat batch akan dipaparkan di sini apabila tersedia.</p>
       ) : m.mode === 'countdown' ? (
@@ -111,9 +111,9 @@ export function Home() {
 
   return (
     <Layout route="home">
-      {w ? <WeightChart points={weightSeries(w.logs, start)} startKg={start} /> : <section class="card"><p class="small muted">Memuatkan graf berat…</p></section>}
-      <div style="height:12px" />
       <Hero batch={s.batch} name={firstName(s.profile?.full_name)} />
+      <div style="height:12px" />
+      {w ? <WeightChart points={weightSeries(w.logs, start)} startKg={start} /> : <section class="card"><p class="small muted">Memuatkan graf berat…</p></section>}
 
       <div class="section-title">
         <h2>Pakej anda</h2>
