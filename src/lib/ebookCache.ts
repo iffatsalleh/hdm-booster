@@ -239,3 +239,77 @@ export async function loadEbook(
   }
   return buf;
 }
+
+// ---------- shared downloads (library "Muat turun" button and the reader join one download per version) ----------
+
+type Flight = { promise: Promise<ArrayBuffer>; listeners: Set<(p: LoadProgress) => void>; last: LoadProgress | null };
+const flights = new Map<string, Flight>();
+let queue: Promise<unknown> = Promise.resolve();
+
+/**
+ * loadEbook, but a second caller for the same ebook version joins the download already running instead of starting
+ * another. `queued` (library button) runs after other queued downloads, one ebook at a time, so a reader tapping
+ * several books does not multiply the Apps Script load; the reader itself never waits in that queue.
+ */
+export function loadEbookShared(
+  id: string,
+  updatedAt: string | null,
+  getTicket: () => Promise<string>,
+  onProgress?: (p: LoadProgress) => void,
+  opts: LoadDeps & { queued?: boolean } = {},
+): Promise<ArrayBuffer> {
+  const key = cacheKey(id, updatedAt);
+  let f = flights.get(key);
+  if (!f) {
+    const fl: Flight = { promise: Promise.resolve(new ArrayBuffer(0)), listeners: new Set(), last: null };
+    const emit = (p: LoadProgress) => {
+      fl.last = p;
+      for (const l of fl.listeners) l(p);
+    };
+    const run = () => loadEbook(id, updatedAt, getTicket, emit, opts);
+    const started = opts.queued ? (queue = queue.catch(() => undefined).then(run)) as Promise<ArrayBuffer> : run();
+    fl.promise = started.finally(() => {
+      if (flights.get(key) === fl) flights.delete(key);
+    });
+    flights.set(key, fl);
+    f = fl;
+  }
+  const flight = f;
+  if (onProgress) {
+    flight.listeners.add(onProgress);
+    if (flight.last) onProgress(flight.last);
+  }
+  return flight.promise.finally(() => {
+    if (onProgress) flight.listeners.delete(onProgress);
+  });
+}
+
+/** Follow a download that is already running (e.g. after leaving and reopening the library). Returns the promise or null. */
+export function watchEbook(
+  id: string,
+  updatedAt: string | null,
+  onProgress: (p: LoadProgress) => void,
+): { promise: Promise<ArrayBuffer>; stop: () => void } | null {
+  const flight = flights.get(cacheKey(id, updatedAt));
+  if (!flight) return null;
+  flight.listeners.add(onProgress);
+  if (flight.last) onProgress(flight.last);
+  return { promise: flight.promise, stop: () => flight.listeners.delete(onProgress) };
+}
+
+export type SavedState = 'full' | 'partial' | 'none';
+
+/** Whether this version is fully cached on the device, partly downloaded (resumable), or not at all. */
+export async function savedState(id: string, updatedAt: string | null, idb?: IDBFactory | null): Promise<SavedState> {
+  const f = defaultIdb(idb);
+  if (!f) return 'none';
+  try {
+    const store = await openStore(f);
+    const key = cacheKey(id, updatedAt);
+    const keys = await store.keys();
+    if (keys.includes(key)) return 'full';
+    return keys.some((k) => k.startsWith(key + '#c')) ? 'partial' : 'none';
+  } catch {
+    return 'none';
+  }
+}

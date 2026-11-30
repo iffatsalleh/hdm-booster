@@ -1,5 +1,12 @@
 // Ebook library (mockup library-ebook.html): catalog.ebooks from GET /api/me; open iff the item is entitled.
+// Each open ebook shows "Muat turun" until its PDF is saved on the device, a progress bar while it downloads
+// (resumable, shared with the reader), then "Baca".
+import { useEffect, useState } from 'preact/hooks';
+import { api } from '../../lib/api';
+import { bm } from '../../lib/errors';
+import { loadEbookShared, savedState, watchEbook, type LoadProgress } from '../../lib/ebookCache';
 import { useSession, type CatalogEbook, type Reading } from '../../state/session';
+import { Button } from '../../ui/Button';
 import { coverTitle, dmy, ebookNo, isEbookOpen, knownPages, recentProgress } from '../../lib/reader';
 import { Layout } from '../../ui/Layout';
 import { HealthNote } from '../../ui/Card';
@@ -33,12 +40,86 @@ function progressOf(e: CatalogEbook, rows: Reading[]) {
   return { page, finished, total: knownPages(e.id) };
 }
 
+type DlState =
+  | { k: 'checking' }
+  | { k: 'none'; partial: boolean }
+  | { k: 'downloading'; done: number; total: number }
+  | { k: 'ready' }
+  | { k: 'error'; msg: string };
+
+const readHref = (e: CatalogEbook) => `#/ebook/${encodeURIComponent(e.id)}`;
+
+function startDownload(e: CatalogEbook, onProgress: (p: LoadProgress) => void): Promise<ArrayBuffer> {
+  const ticket = async () =>
+    (await api<{ ticket: string }>('POST', `/api/ebook/${encodeURIComponent(e.id)}/ticket`)).ticket;
+  return loadEbookShared(e.id, e.file_updated_at, ticket, onProgress, { queued: true });
+}
+
+function EbookAction({ e }: { e: CatalogEbook }) {
+  const [st, setSt] = useState<DlState>({ k: 'checking' });
+
+  const follow = (promise: Promise<ArrayBuffer>, live: () => boolean) =>
+    promise.then(
+      () => live() && setSt({ k: 'ready' }),
+      (err) => live() && setSt({ k: 'error', msg: bm(err) }),
+    );
+
+  useEffect(() => {
+    let live = true;
+    const onP = (p: LoadProgress) => live && setSt({ k: 'downloading', done: p.done, total: p.total });
+    const running = watchEbook(e.id, e.file_updated_at, onP);
+    if (running) {
+      setSt((cur) => (cur.k === 'downloading' ? cur : { k: 'downloading', done: 0, total: 0 }));
+      void follow(running.promise, () => live);
+    } else {
+      void savedState(e.id, e.file_updated_at).then((s) => {
+        if (live) setSt(s === 'full' ? { k: 'ready' } : { k: 'none', partial: s === 'partial' });
+      });
+    }
+    return () => {
+      live = false;
+      running?.stop();
+    };
+  }, [e.id, e.file_updated_at]);
+
+  const download = () => {
+    setSt({ k: 'downloading', done: 0, total: 0 });
+    let live = true;
+    const onP = (p: LoadProgress) => live && setSt({ k: 'downloading', done: p.done, total: p.total });
+    void follow(startDownload(e, onP), () => live).finally(() => { live = false; });
+  };
+
+  if (st.k === 'ready') {
+    return <Button href={readHref(e)} sm block icon="ph-bold ph-book-open" style="margin-top:10px">Baca</Button>;
+  }
+  if (st.k === 'downloading') {
+    const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
+    return (
+      <div style="margin-top:10px" role="status" aria-live="polite">
+        <div class="bar"><span style={`width:${pct}%`} /></div>
+        <p class="tiny muted" style="margin-top:4px">
+          <i class="ph-bold ph-spinner spin" aria-hidden="true" /> {st.total ? `Memuat turun ${pct}%` : 'Menyediakan…'}
+        </p>
+      </div>
+    );
+  }
+  if (st.k === 'checking') return <div style="height:38px;margin-top:10px" aria-hidden="true" />;
+  return (
+    <>
+      {st.k === 'error' ? <p class="tiny" style="margin-top:8px;color:var(--red-d)">{st.msg}</p> : null}
+      <Button sm block variant="outline" icon="ph-bold ph-download-simple" style="margin-top:10px" onClick={download}>
+        {st.k === 'error' ? 'Cuba lagi' : st.partial ? 'Sambung muat turun' : 'Muat turun'}
+      </Button>
+    </>
+  );
+}
+
 function OpenCard({ e, rows }: { e: CatalogEbook; rows: Reading[] }) {
   const p = progressOf(e, rows);
   const updated = dmy(e.file_updated_at);
   const pct = p.finished ? 100 : p.total && p.page ? Math.min(100, Math.round((p.page / p.total) * 100)) : 0;
   return (
-    <a class="card ebook" href={`#/ebook/${encodeURIComponent(e.id)}`} style="color:inherit">
+    <article class="card ebook">
       <Cover e={e} />
       <h3>{e.title}</h3>
       <span class="badge green"><i class="ph-bold ph-lock-key-open" aria-hidden="true" /> Terbuka</span>
@@ -52,7 +133,8 @@ function OpenCard({ e, rows }: { e: CatalogEbook; rows: Reading[] }) {
           </p>
         </>
       ) : null}
-    </a>
+      <EbookAction e={e} />
+    </article>
   );
 }
 

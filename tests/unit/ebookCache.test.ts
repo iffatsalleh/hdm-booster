@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import {
-  assembleChunks, b64ToBytes, cacheKey, CHUNK_CONCURRENCY, EXPIRED_TICKET_MSG, forgetEbook, isExpiredTicket, loadEbook, staleKeys, type GasFn,
+  assembleChunks, b64ToBytes, cacheKey, CHUNK_CONCURRENCY, loadEbookShared, savedState, watchEbook, EXPIRED_TICKET_MSG, forgetEbook, isExpiredTicket, loadEbook, staleKeys, type GasFn,
 } from '../../src/lib/ebookCache';
 import { ApiError } from '../../src/lib/errors';
 
@@ -215,5 +215,42 @@ describe('loadEbook', () => {
     const g = fakeGas(file, 10);
     const buf = await loadEbook(ID, 'v1', tickets(), undefined, { gas: g.fn, idb: broken });
     expect([...new Uint8Array(buf)]).toEqual(file);
+  });
+});
+
+describe('shared downloads (library button + reader)', () => {
+  const file = Array.from({ length: 30 }, (_, i) => i);
+
+  it('a second caller joins the running download (one network pass) and both get the bytes', async () => {
+    const idb = new IDBFactory();
+    const g = fakeGas(file, 10);
+    const p1 = vi.fn();
+    const p2 = vi.fn();
+    const a = loadEbookShared('s1', 'v1', tickets(), p1, { gas: g.fn, idb, queued: true });
+    const watched = watchEbook('s1', 'v1', p2);
+    expect(watched).not.toBeNull();
+    const b = loadEbookShared('s1', 'v1', tickets(), undefined, { gas: g.fn, idb });
+    const [x, y] = await Promise.all([a, b]);
+    expect([...new Uint8Array(x)]).toEqual(file);
+    expect([...new Uint8Array(y)]).toEqual(file);
+    expect(g.calls.filter((c) => c.action === 'ebook.chunk')).toHaveLength(3);
+    expect(p2).toHaveBeenLastCalledWith({ done: 3, total: 3, cached: false });
+    expect(watchEbook('s1', 'v1', () => {})).toBeNull(); // finished flights are forgotten
+  });
+
+  it('savedState: none -> partial -> full', async () => {
+    const idb = new IDBFactory();
+    expect(await savedState('s2', 'v1', idb)).toBe('none');
+    let served = 0;
+    const base = fakeGas(file, 10).fn;
+    const dies = (async (a: string, p: Record<string, unknown>) => {
+      if (a === 'ebook.chunk' && served++ >= 1) throw new ApiError('rangkaian', 'Tiada sambungan.');
+      return base(a, p);
+    }) as GasFn;
+    await expect(loadEbookShared('s2', 'v1', tickets(), undefined, { gas: dies, idb })).rejects.toBeInstanceOf(ApiError);
+    expect(await savedState('s2', 'v1', idb)).toBe('partial');
+    await loadEbookShared('s2', 'v1', tickets(), undefined, { gas: fakeGas(file, 10).fn, idb });
+    expect(await savedState('s2', 'v1', idb)).toBe('full');
+    expect(await savedState('s2', 'v2', idb)).toBe('none');
   });
 });

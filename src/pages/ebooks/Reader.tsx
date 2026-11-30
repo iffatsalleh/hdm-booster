@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { api } from '../../lib/api';
 import { ApiError, bm } from '../../lib/errors';
-import { forgetEbook, loadEbook } from '../../lib/ebookCache';
+import { forgetEbook, loadEbookShared } from '../../lib/ebookCache';
 import { openPdf, type PdfDoc } from '../../lib/pdf';
 import {
   createDebouncer, drawWatermark, ebookFilename, ebookNo, noteProgress, openEbookDoc, recentProgress, rememberPages,
@@ -63,7 +63,8 @@ export function Reader({ id }: { id: string }) {
       };
       try {
         const updatedAt = first.updatedAt ?? e?.file_updated_at ?? null;
-        const buf = await loadEbook(id, updatedAt, getTicket, (p) => live && setStage({ k: 'loading', ...p }));
+        // joins a download the library button already started for this ebook
+        const buf = await loadEbookShared(id, updatedAt, getTicket, (p) => live && setStage({ k: 'loading', ...p }));
         if (!live) return;
         // destroys the pdf.js doc itself when we unmount mid-way; any open failure drops the cached file
         const opened = await openEbookDoc(buf, { open: openPdf, forget: () => forgetEbook(id), live: () => live });
