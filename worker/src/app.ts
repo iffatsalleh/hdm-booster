@@ -7,6 +7,7 @@ import { requireInternal, requireUser } from './guard';
 import { meRoutes } from './routes/me';
 import { codesRoutes } from './routes/codes';
 import { ebookRoutes } from './routes/ebook';
+import { rekodRoutes } from './routes/rekod';
 import { publicRoutes } from './routes/public';
 import { adminRoutes, COACH_ROUTES } from './routes/admin';
 import { internalRoutes } from './routes/internal';
@@ -64,6 +65,7 @@ export function createApp(deps: Deps) {
   app.route('/api', meRoutes(deps));
   app.route('/api', codesRoutes(deps));
   app.route('/api', ebookRoutes(deps));
+  app.route('/api', rekodRoutes(deps));
 
   app.post('/internal/ping', requireInternal(deps), (c) => ok(c, { pong: true }));
   app.route('/internal', internalRoutes(deps));

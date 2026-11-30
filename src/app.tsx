@@ -10,6 +10,7 @@ import { Forgot } from './pages/auth/Forgot';
 import { Home } from './pages/Home';
 import { Help } from './pages/Help';
 import { Rekod } from './pages/Rekod';
+import { RankingPage } from './pages/Ranking';
 import { NotFound, Placeholder } from './pages/Placeholder';
 import { Onboarding } from './pages/Onboarding';
 import { Tdee } from './pages/Tdee';
@@ -53,8 +54,9 @@ function Page({ route }: { route: Route }) {
     case 'lupa': return <Forgot />;
     case 'home': return <Home />;
     case 'bantuan': return <Help />;
-    case 'rekod':
-    case 'cabaran': return <Rekod route={route.name} />;
+    case 'rekod': return <Rekod />;
+    case 'ranking':
+    case 'cabaran': return <RankingPage />; // the old Cabaran tab became Ranking
     case 'onboarding': return <Onboarding />;
     case 'tdee': return <Tdee />;
     case 'group': return <Groups />;

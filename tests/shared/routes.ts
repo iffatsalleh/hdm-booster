@@ -16,6 +16,9 @@ export const ROUTES: Route[] = [
   { method: 'POST', path: () => '/api/codes/redeem', body: { code: 'HDMB-AAAA-AAAA' } },
   { method: 'POST', path: (e) => `/api/ebook/${e}/ticket` },
   { method: 'PUT', path: (e) => `/api/ebook/${e}/progress`, body: { last_page: 7, finished: false } },
+  { method: 'GET', path: () => '/api/rekod' },
+  { method: 'GET', path: () => '/api/ranking' },
+  { method: 'PUT', path: (e) => `/api/rekod/${e}`, body: { weight_kg: 80 } },
 ];
 export const label = (r: Route) => `${r.method} ${r.path(':id')}`;
 

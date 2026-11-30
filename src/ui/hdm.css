@@ -206,8 +206,8 @@ table.t .mono{font-family:'Inter';font-weight:800;font-size:13px;letter-spacing:
 .admin .pager .pg{display:flex;gap:6px}
 .admin .pager .pg span{min-width:32px;height:32px;border-radius:9px;border:1px solid var(--line);display:grid;place-items:center;font-weight:700;background:#fff}
 .admin .pager .pg span.on{background:var(--blue);color:#fff;border-color:var(--blue)}
-.admin .li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #f1f5f9}
-.admin .li:last-child{border-bottom:0}
+.li,.admin .li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #f1f5f9}
+.li:last-child,.admin .li:last-child{border-bottom:0}
 .admin .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
 .admin .kv dt{color:var(--subtle);font-weight:700}
 .admin .kv dd{font-weight:600}

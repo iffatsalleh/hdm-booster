@@ -9,6 +9,8 @@ export const MSG = {
   tiada: 'Halaman atau tindakan tidak dijumpai.',
   ralat_pelayan: 'Ralat pada pelayan. Sila cuba lagi sebentar lagi.',
   data_tidak_sah: 'Maklumat tidak lengkap atau tidak sah. Semak semula dan cuba lagi.',
+  tarikh_tidak_sah: 'Rekod hanya boleh diisi untuk hari ini dan 7 hari lepas.',
+  kosong: 'Isi sekurang-kurangnya satu maklumat sebelum simpan.',
   // redeem
   tidak_sah: 'Kod tidak sah. Semak semula kod anda.',
   sudah_digunakan: 'Kod ini telah digunakan.',

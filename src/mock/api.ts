@@ -121,6 +121,56 @@ export async function mockApi<T>(method: string, path: string, body?: unknown): 
     return { items } as T;
   }
 
+  // ---- Rekod harian + Ranking (mock: logs in localStorage per uid) ----
+  const LOGS_K = `hdm_mock_logs_${me.uid}`;
+  const readLogs = (): Record<string, unknown>[] => {
+    try { return JSON.parse(localStorage.getItem(LOGS_K) ?? '[]'); } catch { return []; }
+  };
+  if (key === 'GET /api/rekod') {
+    return { logs: readLogs().sort((x, y) => (String(x.log_date) < String(y.log_date) ? 1 : -1)) } as T;
+  }
+  const rk = /^PUT \/api\/rekod\/(\d{4}-\d{2}-\d{2})$/.exec(key);
+  if (rk) {
+    const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+    const diff = (Date.parse(today) - Date.parse(rk[1])) / 864e5;
+    if (diff < 0 || diff > 7) fail(400, 'tarikh_tidak_sah', 'Rekod hanya boleh diisi untuk hari ini dan 7 hari lepas.');
+    const fields = ['weight_kg', 'protein_g', 'kcal', 'water_l', 'eat_start', 'eat_end', 'exercise', 'exercise_type',
+      'exercise_min', 'sleep_h', 'mood', 'note'];
+    const log: Record<string, unknown> = { log_date: rk[1], updated_at: new Date().toISOString() };
+    for (const f of fields) log[f] = b[f] ?? null;
+    if (fields.every((f) => log[f] === null)) fail(400, 'kosong', 'Isi sekurang-kurangnya satu maklumat sebelum simpan.');
+    const w = log.weight_kg as number | null;
+    if (w !== null && (w < 20 || w > 400)) fail(400, 'data_tidak_sah');
+    localStorage.setItem(LOGS_K, JSON.stringify([...readLogs().filter((l) => l.log_date !== rk[1]), log]));
+    return { log } as T;
+  }
+  if (key === 'GET /api/ranking') {
+    const start = Number((me.profile as Record<string, unknown> | undefined)?.start_weight_kg) || 0;
+    const latest = readLogs().filter((l) => l.weight_kg != null).sort((x, y) => (String(x.log_date) < String(y.log_date) ? 1 : -1))[0];
+    const others = [
+      { name: 'Siti A.', lost_kg: 6.2, lost_pct: 8.1 }, { name: 'Farid H.', lost_kg: 5.9, lost_pct: 6.4 },
+      { name: 'Nurul I.', lost_kg: 3.8, lost_pct: 5.9 }, { name: 'Hakim R.', lost_kg: 4.1, lost_pct: 4.7 },
+      { name: 'Aisyah M.', lost_kg: 2.6, lost_pct: 4.0 }, { name: 'Zul K.', lost_kg: 3.0, lost_pct: 3.3 },
+      { name: 'Mira S.', lost_kg: 1.9, lost_pct: 2.9 }, { name: 'Danial F.', lost_kg: 2.0, lost_pct: 2.2 },
+      { name: 'Liyana Z.', lost_kg: 1.2, lost_pct: 1.8 }, { name: 'Azman Y.', lost_kg: 1.0, lost_pct: 1.1 },
+      { name: 'Hana B.', lost_kg: 0.5, lost_pct: 0.7 },
+    ].map((r) => ({ ...r, me: false }));
+    const rows = [...others];
+    if (start > 0 && latest) {
+      const lost = start - Number(latest.weight_kg);
+      rows.push({ name: me.full_name?.split(' ')[0] ?? 'Anda', lost_kg: Math.round(lost * 10) / 10,
+        lost_pct: Math.round((lost / start) * 10000) / 100, me: true });
+    }
+    rows.sort((x, y) => y.lost_pct - x.lost_pct);
+    const ranked = rows.map((r, i) => ({ rank: i + 1, ...r }));
+    const mine = ranked.find((r) => r.me);
+    return {
+      total: ranked.length, top: ranked.slice(0, 10),
+      me: mine ? { rank: mine.rank, lost_kg: mine.lost_kg, lost_pct: mine.lost_pct } : null,
+      has_start: start > 0, has_weight: !!latest,
+    } as T;
+  }
+
   const eb = /^(POST|PUT) \/api\/ebook\/([^/]+)\/(ticket|progress)$/.exec(key);
   if (eb) {
     const e = catalog.ebooks.find((x) => x.id === eb[2]);

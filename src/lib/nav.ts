@@ -7,7 +7,7 @@ const BASE: Tab[] = [
   { href: '#/', label: 'Utama', icon: 'house', match: ['home'] },
   { href: '#/rekod', label: 'Rekod', icon: 'note-pencil', match: ['rekod'] },
   { href: '#/ebook', label: 'Ebook', icon: 'books', match: ['ebook', 'ebook_read'] },
-  { href: '#/cabaran', label: 'Cabaran', icon: 'trophy', match: ['cabaran'] },
+  { href: '#/ranking', label: 'Ranking', icon: 'trophy', match: ['ranking', 'cabaran'] },
   { href: '#/akaun', label: 'Akaun', icon: 'user-circle', match: ['akaun', 'akaun_kod', 'aktif'] },
 ];
 const ADMIN: Tab = { href: '#/admin', label: 'Admin', icon: 'shield-check', match: ['admin'] };

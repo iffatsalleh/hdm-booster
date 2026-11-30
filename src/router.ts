@@ -3,7 +3,7 @@ import { useEffect, useState } from 'preact/hooks';
 
 export type RouteName =
   | 'home' | 'masuk' | 'daftar' | 'lupa' | 'onboarding' | 'ebook' | 'ebook_read' | 'tdee' | 'group'
-  | 'akaun' | 'akaun_kod' | 'aktif' | 'bantuan' | 'rekod' | 'cabaran' | 'admin' | 'tiada';
+  | 'akaun' | 'akaun_kod' | 'aktif' | 'bantuan' | 'rekod' | 'ranking' | 'cabaran' | 'admin' | 'tiada';
 
 export type Route = { name: RouteName; params: Record<string, string>; path: string; query?: Record<string, string> };
 
@@ -22,6 +22,7 @@ const TABLE: [RouteName, RegExp, string[]][] = [
   ['aktif', /^\/aktif$/, []],
   ['bantuan', /^\/bantuan$/, []],
   ['rekod', /^\/rekod$/, []],
+  ['ranking', /^\/ranking$/, []],
   ['cabaran', /^\/cabaran$/, []],
   ['admin', /^\/admin(?:\/(.*))?$/, ['rest']],
 ];

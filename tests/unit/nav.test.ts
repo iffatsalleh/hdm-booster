@@ -3,7 +3,7 @@ import { tabsFor } from '../../src/lib/nav';
 
 describe('tabsFor', () => {
   it('participants get 5 tabs', () => {
-    expect(tabsFor([]).map((t) => t.label)).toEqual(['Utama', 'Rekod', 'Ebook', 'Cabaran', 'Akaun']);
+    expect(tabsFor([]).map((t) => t.label)).toEqual(['Utama', 'Rekod', 'Ebook', 'Ranking', 'Akaun']);
   });
   it('staff (superadmin or coach) get an Admin tab appended', () => {
     for (const r of ['superadmin', 'coach']) {

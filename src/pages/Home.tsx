@@ -143,8 +143,8 @@ export function Home() {
         <div class="row">
           <span class="ic slate"><i class="ph-bold ph-calendar-check" aria-hidden="true" /></span>
           <div>
-            <h3 style="font-size:15px">Rekod harian &amp; Cabaran #1</h3>
-            <p class="small muted">Dibuka {opens}. Lengkapkan data permulaan anda dahulu.</p>
+            <h3 style="font-size:15px">Rekod harian</h3>
+            <p class="small muted">Isi berat, protein, air dan lain-lain hari ini. Lihat kedudukan anda di Ranking.</p>
           </div>
         </div>
       </Card>
