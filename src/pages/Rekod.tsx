@@ -29,15 +29,16 @@ type RekodData = { logs: DailyLog[]; needs_measurements: boolean; start_weight_k
 
 const WEEKDAYS = ['I', 'S', 'R', 'K', 'J', 'S', 'A'];
 
-export function Rekod() {
+/** Calendar at #/rekod; a day at #/rekod?d=YYYY-MM-DD (read-only if filled), its form with &edit=1. Each step is a
+ *  real hash, so the titlebar back button and the phone's back button return to the calendar. */
+export function Rekod({ day, edit = false }: { day?: string; edit?: boolean }) {
   const s = useSession();
   const uid = s.user?.uid ?? '';
   const today = todayMYT();
   const [data, setData] = useState<RekodData | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [month, setMonth] = useState(today.slice(0, 7));
-  const [date, setDate] = useState<string | null>(null); // null = calendar view
-  const [editing, setEditing] = useState(false); // a filled day opens read-only until "Edit"
+
   const [form, setForm] = useState<RekodForm>(emptyForm());
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -46,6 +47,10 @@ export function Rekod() {
 
   const logs = data?.logs ?? null;
   const byDate = useMemo(() => new Map((logs ?? []).map((l) => [l.log_date, l])), [logs]);
+  // the day in the URL, when it is one the participant may open (fillable, or already filled)
+  const date = day && /^\d{4}-\d{2}-\d{2}$/.test(day) && (canEdit(day, today) || byDate.has(day)) ? day : null;
+  const filled = !!date && (!!pending[date] || byDate.has(date));
+  const editing = !!date && canEdit(date, today) && (edit || !filled);
   const needMeasures = !!data?.needs_measurements;
 
   const load = async () => {
@@ -76,21 +81,24 @@ export function Rekod() {
     return () => window.removeEventListener('online', online);
   }, [uid]);
 
-  const open = (d: string, edit = false) => {
-    const q = pending[d];
-    setEditing(edit || (!q && !byDate.has(d)));
-    const f = q ? formFromLog({ log_date: d, ...q }) : formFromLog(byDate.get(d));
+  const open = (d: string, toEdit = false) => {
+    location.hash = `#/rekod?d=${d}${toEdit ? '&edit=1' : ''}`;
+  };
+  const close = () => {
+    location.hash = '#/rekod';
+  };
+
+  // fill the form whenever a day's form is shown (and once more when the data first arrives)
+  useEffect(() => {
+    if (!date || !editing) return;
+    const q = pending[date];
+    const f = q ? formFromLog({ log_date: date, ...q }) : formFromLog(byDate.get(date));
     // first record: start from the height already given at onboarding
     if (!f.height_cm && data?.height_cm) f.height_cm = String(Number(data.height_cm));
     setForm(f);
     setErr(null);
-    setDate(d);
-    window.scrollTo({ top: 0 });
-  };
-  const close = () => {
-    setDate(null);
-    window.scrollTo({ top: 0 });
-  };
+  }, [date, editing, !!data]);
+  useEffect(() => window.scrollTo({ top: 0 }), [date, editing]);
 
   const set = <K extends keyof RekodForm>(k: K, v: RekodForm[K]) => setForm((f) => ({ ...f, [k]: v }));
 
