@@ -1,9 +1,10 @@
 // Kalkulator TDEE (mockup tdee.html). Needs the `tdee` entitlement, else a lock card with Naik taraf.
-import { useMemo, useState } from 'preact/hooks';
+import { useMemo, useEffect, useState } from 'preact/hooks';
 import { api } from '../lib/api';
 import { bm } from '../lib/errors';
 import { ACTIVITY_LEVELS, birthYearToAge, num } from '../lib/onboarding';
-import { calcTdee, type TdeeInput } from '../lib/tdee';
+import { calcTdee, latestMeasures, type TdeeInput } from '../lib/tdee';
+import type { DailyLog } from '../lib/rekod';
 import { buildTargets } from '../lib/targets';
 import { refresh, useSession, type Profile } from '../state/session';
 import { Layout } from '../ui/Layout';
@@ -75,6 +76,21 @@ function Calculator() {
   const act = ACTIVITY_LEVELS.find((a) => a.lv === d.activity);
   const savedKcal = s.profile?.kcal_target as number | null | undefined;
   const savedProt = s.profile?.protein_target_g as number | null | undefined;
+
+  // start from the latest weight (and height) recorded in Rekod, not the onboarding weight
+  useEffect(() => {
+    let live = true;
+    api<{ logs: DailyLog[] }>('GET', '/api/rekod').then((r) => {
+      if (!live) return;
+      const m = latestMeasures(r.logs ?? []);
+      setD((o) => ({
+        ...o,
+        weight: m.weightKg !== null ? String(m.weightKg) : o.weight,
+        height: m.heightCm !== null ? String(m.heightCm) : o.height,
+      }));
+    }).catch(() => undefined);
+    return () => { live = false; };
+  }, []);
 
   const save = async () => {
     if (!input || busy) return;

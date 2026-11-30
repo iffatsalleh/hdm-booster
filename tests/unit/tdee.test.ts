@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calcTdee } from '../../src/lib/tdee';
+import { autoTdeeInput, calcTdee, latestMeasures } from '../../src/lib/tdee';
 
 describe('calcTdee', () => {
   it('male example', () => {
@@ -14,5 +14,31 @@ describe('calcTdee', () => {
   });
   it('female bmr', () => {
     expect(calcTdee({ sex: 'P', age: 30, heightCm: 160, weightKg: 60, activity: 1 }).bmr).toBeCloseTo(1289, 0);
+  });
+});
+
+describe('auto TDEE from Rekod', () => {
+  const profile = { sex: 'L', birth_year: 1990, height_cm: 170, start_weight_kg: 85, activity_level: 2 };
+  it('uses the newest recorded weight and height', () => {
+    const m = latestMeasures([
+      { log_date: '2026-12-01', weight_kg: 84, height_cm: 171 },
+      { log_date: '2026-12-05', weight_kg: 82.5 },
+      { log_date: '2026-12-06', weight_kg: null },
+    ]);
+    expect(m).toEqual({ weightKg: 82.5, weightDate: '2026-12-05', heightCm: 171 });
+    const r = autoTdeeInput(profile, m, 2026);
+    expect(r).toEqual({ input: { sex: 'L', age: 36, heightCm: 171, weightKg: 82.5, activity: 2 }, weightFrom: 'rekod' });
+  });
+  it('falls back to the onboarding weight, and needs sex/age/activity', () => {
+    const none = latestMeasures([]);
+    expect(autoTdeeInput(profile, none, 2026).input?.weightKg).toBe(85);
+    expect(autoTdeeInput(profile, none, 2026).weightFrom).toBe('mula');
+    expect(autoTdeeInput({ ...profile, sex: null }, none, 2026).input).toBeNull();
+    expect(autoTdeeInput({ ...profile, activity_level: null }, none, 2026).input).toBeNull();
+  });
+  it('a lower weight lowers TDEE', () => {
+    const a = calcTdee(autoTdeeInput(profile, { weightKg: 85, heightCm: null }, 2026).input!).tdee;
+    const b = calcTdee(autoTdeeInput(profile, { weightKg: 80, heightCm: null }, 2026).input!).tdee;
+    expect(b).toBeLessThan(a);
   });
 });

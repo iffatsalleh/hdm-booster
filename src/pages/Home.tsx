@@ -11,6 +11,9 @@ import { DEFAULT_SUPPORT_WA } from '../lib/config';
 import { api } from '../lib/api';
 import { weightSeries, type DailyLog } from '../lib/rekod';
 import { WeightChart } from '../ui/WeightChart';
+import { autoTdeeInput, calcTdee, latestMeasures } from '../lib/tdee';
+import { mytYear } from '../lib/onboarding';
+import type { ComponentChildren } from 'preact';
 
 const PHASE_LABEL: Record<string, string> = { rejab: 'Rejab', syaaban: 'Syaaban', ramadan: 'Ramadan' };
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -47,6 +50,37 @@ function Countdown({ c }: { c: ReturnType<typeof countdownParts> }) {
   );
 }
 
+const kcal = (n: number) => Math.round(n).toLocaleString('en-MY');
+
+/** "Keperluan TDEE anda hari ini" line in the hero, from the latest Rekod weight (or the onboarding weight). */
+function TdeeToday({ logs }: { logs: DailyLog[] | null }) {
+  const s = useSession();
+  if (!s.entitlements.has('tdee') || !logs) return null;
+  const latest = latestMeasures(logs);
+  const { input, weightFrom } = autoTdeeInput(s.profile, latest, mytYear());
+  if (!input) {
+    return (
+      <p class="small" style="margin:6px 0 4px">
+        Lengkapkan <a href="#/onboarding" style="color:var(--yellow)">data permulaan</a> untuk kira keperluan kalori harian anda.
+      </p>
+    );
+  }
+  const r = calcTdee(input);
+  return (
+    <a href="#/tdee" class="glass" style="display:block;padding:12px;margin:10px 0 4px;color:#fff;font-weight:400">
+      <p class="small">Keperluan TDEE anda hari ini ialah</p>
+      <p style="margin-top:2px"><span class="num" style="font-size:28px;color:var(--yellow)">{kcal(r.tdee)}</span> <b>kcal</b></p>
+      <p class="tiny" style="margin-top:4px;color:var(--on-navy-m)">
+        Sasaran turun berat: <b style="color:#fff">{kcal(r.deficits[1].kcal)} kcal</b> · Protein <b style="color:#fff">{r.macros.proteinG} g</b>
+      </p>
+      <p class="tiny" style="margin-top:2px;color:var(--on-navy-m)">
+        Dikira ikut berat {input.weightKg} kg{weightFrom === 'rekod' && latest.weightDate ? ` (${formatDMY(latest.weightDate)})` : ' (berat permulaan)'} ·
+        Butiran <i class="ph-bold ph-caret-right" aria-hidden="true" />
+      </p>
+    </a>
+  );
+}
+
 /** Weight chart data from GET /api/rekod (logs + onboarding start weight). Quiet on failure: the card says why. */
 function useWeights() {
   const [d, setD] = useState<{ logs: DailyLog[]; start: number | null } | null>(null);
@@ -60,7 +94,7 @@ function useWeights() {
   return d;
 }
 
-function Hero({ batch, name }: { batch: Batch | null; name: string }) {
+function Hero({ batch, name, children }: { batch: Batch | null; name: string; children?: ComponentChildren }) {
   // one 1 s clock drives the countdown, the switch to "Minggu X / Y" and the phase bars
   const now = useNow(1000);
   const today = todayMYT(new Date(now));
@@ -71,6 +105,7 @@ function Hero({ batch, name }: { batch: Batch | null; name: string }) {
       <i class="ph-fill ph-moon-stars moon" aria-hidden="true" />
       {batch ? <span class="pill-t"><i class="ph-fill ph-moon-stars" aria-hidden="true" /> {batch.name}</span> : null}
       <h1 style="font-size:24px;margin:14px 0 4px">Hai{name ? `, ${name}` : ''}</h1>
+      {children}
       {m.mode === 'none' ? (
         <p class="small">Maklumat batch akan dipaparkan di sini apabila tersedia.</p>
       ) : m.mode === 'countdown' ? (
@@ -111,7 +146,9 @@ export function Home() {
 
   return (
     <Layout route="home">
-      <Hero batch={s.batch} name={firstName(s.profile?.full_name)} />
+      <Hero batch={s.batch} name={firstName(s.profile?.full_name)}>
+        <TdeeToday logs={w ? w.logs : null} />
+      </Hero>
       <div style="height:12px" />
       {w ? <WeightChart points={weightSeries(w.logs, start)} startKg={start} /> : <section class="card"><p class="small muted">Memuatkan graf berat…</p></section>}
 

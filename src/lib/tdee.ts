@@ -28,3 +28,40 @@ export function calcTdee(i: TdeeInput) {
     macros: { proteinG, fatG, carbG },
   };
 }
+
+/** Latest recorded weight (and height) from Rekod logs, newest date wins; null when none. */
+export function latestMeasures(logs: readonly { log_date: string; weight_kg: number | null; height_cm?: number | null }[]) {
+  const sorted = [...logs].sort((a, b) => (a.log_date < b.log_date ? 1 : -1));
+  const w = sorted.find((l) => l.weight_kg !== null && l.weight_kg !== undefined);
+  const h = sorted.find((l) => l.height_cm !== null && l.height_cm !== undefined);
+  return {
+    weightKg: w ? Number(w.weight_kg) : null,
+    weightDate: w ? w.log_date : null,
+    heightCm: h ? Number(h.height_cm) : null,
+  };
+}
+
+type ProfileLike = Record<string, unknown>;
+
+/**
+ * Today's TDEE input from the profile (sex, age, activity) with the latest Rekod weight/height, falling back to the
+ * onboarding values. `missing` names what the profile still lacks (then input is null).
+ */
+export function autoTdeeInput(
+  p: ProfileLike | null | undefined,
+  latest: { weightKg: number | null; heightCm: number | null },
+  year: number,
+): { input: TdeeInput | null; weightFrom: 'rekod' | 'mula' | null } {
+  const sex = p?.sex === 'L' || p?.sex === 'P' ? p.sex : null;
+  const by = Number(p?.birth_year);
+  const age = Number.isFinite(by) && by > 1900 ? year - by : NaN;
+  const act = Number(p?.activity_level);
+  const h = latest.heightCm ?? (Number(p?.height_cm) || NaN);
+  const start = Number(p?.start_weight_kg) || NaN;
+  const w = latest.weightKg ?? start;
+  const weightFrom = latest.weightKg !== null ? 'rekod' : Number.isFinite(start) ? 'mula' : null;
+  if (!sex || !(age >= 1 && age <= 120) || !(act >= 1 && act <= 5) || !(h > 0 && h <= 300) || !(w > 0 && w <= 500)) {
+    return { input: null, weightFrom };
+  }
+  return { input: { sex, age, heightCm: h, weightKg: w, activity: act as 1 | 2 | 3 | 4 | 5 }, weightFrom };
+}
