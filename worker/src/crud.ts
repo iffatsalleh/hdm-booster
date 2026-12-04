@@ -23,7 +23,8 @@ export const CONTENT_TABLES: Record<string, TableSpec> = {
   ebooks: {
     pk: [['id', 'uuid']],
     cols: { item_key: 'text', number: 'int', title: 'text', description: 'text', cover_url: 'text',
-      file_drive_id: 'text', allow_download: 'boolean', file_updated_at: 'timestamptz', sort: 'int' },
+      file_drive_id: 'text', allow_download: 'boolean', file_updated_at: 'timestamptz', sort: 'int',
+      cover_updated_at: 'timestamptz' },
     order: '"sort", "number", "id"',
   },
   groups: {

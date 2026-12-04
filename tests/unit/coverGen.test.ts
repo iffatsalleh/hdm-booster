@@ -8,3 +8,14 @@ describe('jpegBase64', () => {
     expect(jpegBase64('data:,')).toBeNull();
   });
 });
+
+import { coverStale } from '../../src/pages/admin/Content';
+
+describe('coverStale', () => {
+  it('needs a cover when a file has none, or the file changed after the cover', () => {
+    expect(coverStale({ file_drive_id: null })).toBe(false);
+    expect(coverStale({ file_drive_id: 'x', cover_updated_at: null })).toBe(true);
+    expect(coverStale({ file_drive_id: 'x', cover_updated_at: '2026-12-04T10:00:00Z', file_updated_at: '2026-12-04T09:00:00Z' })).toBe(false);
+    expect(coverStale({ file_drive_id: 'x', cover_updated_at: '2026-12-04T10:00:00Z', file_updated_at: '2026-12-04T11:00:00Z' })).toBe(true);
+  });
+});

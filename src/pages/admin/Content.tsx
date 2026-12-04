@@ -1,5 +1,5 @@
 // #/admin/kandungan — content CRUD: batches & phases, ebooks, groups, packages & items, message templates.
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { Button } from '../../ui/Button';
 import { act, adminApi, AdminShell, useLoad, type Row } from './ui';
 import { makeCover } from '../../lib/coverGen';
@@ -50,12 +50,12 @@ export function Content() {
               { key: 'phases', label: 'Fasa', type: 'phases' },
             ]} />
         ) : null}
-        {tab === 'ebook' ? <CoversAll /> : null}
+        {tab === 'ebook' ? <CoversAll ver={ver} /> : null}
         {tab === 'ebook' ? (
-          <CrudTable title="Ebook" base={C('ebooks')} deleteAction="content.delete"
+          <CrudTable title="Ebook" base={C('ebooks')} deleteAction="content.delete" onChange={bump}
             idOf={(r) => String(r.id)} labelOf={(r) => String(r.title)}
             newRow={() => ({ allow_download: false, sort: 0 })}
-            extra={(r, reload) => <><MarkUpdated row={r} reload={reload} /> <CoverOne row={r} /></>}
+            extra={(r, reload) => <><MarkUpdated row={r} reload={() => { reload(); bump(); }} /> <CoverOne row={r} /></>}
             cols={[
               { key: 'number', label: 'No.', type: 'number' },
               { key: 'title', label: 'Tajuk', type: 'text', required: true },
@@ -176,34 +176,56 @@ function CoverOne({ row }: { row: Row }) {
   );
 }
 
-/** Make covers for every ebook that has a file, one after another. */
-function CoversAll() {
+/** An ebook needs a cover when it has a file and no cover yet, or its file changed after the cover was made. */
+export function coverStale(r: Row): boolean {
+  if (!r.file_drive_id) return false;
+  if (!r.cover_updated_at) return true;
+  return !!r.file_updated_at && Date.parse(String(r.file_updated_at)) > Date.parse(String(r.cover_updated_at));
+}
+
+let autoRunning = false;
+
+/**
+ * Covers are made automatically: whenever this tab opens or an ebook is saved, every ebook with a missing or
+ * stale cover gets one from page 1 (one at a time, in this admin's browser). "Jana semula semua" redoes them all.
+ */
+function CoversAll({ ver }: { ver: number }) {
   const [msg, setMsg] = useState<string | null>(null);
-  const run = async () => {
-    const rows = ((await act(() => adminApi<Row[]>('GET', C('ebooks')))) ?? []).filter((r) => r.file_drive_id);
-    let ok = 0;
-    const failed: string[] = [];
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i];
-      const tag = `${i + 1}/${rows.length} ${String(r.title)}`;
-      setMsg(tag);
-      try {
-        await makeCover(String(r.id), api, (p) => setMsg(`${tag}: ${p.cached ? 'menjana' : `muat turun ${p.done}/${p.total}`}`));
-        ok++;
-      } catch {
-        failed.push(String(r.title));
+  const run = async (all: boolean) => {
+    if (autoRunning) return;
+    autoRunning = true;
+    try {
+      const rows = ((await adminApi<Row[]>('GET', C('ebooks')).catch(() => [])) ?? [])
+        .filter((r) => r.file_drive_id && (all || coverStale(r)));
+      if (!rows.length) return;
+      let ok = 0;
+      const failed: string[] = [];
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        const tag = `${i + 1}/${rows.length} ${String(r.title)}`;
+        setMsg(tag);
+        try {
+          await makeCover(String(r.id), api, (p) => setMsg(`${tag}: ${p.cached ? 'menjana' : `muat turun ${p.done}/${p.total}`}`));
+          ok++;
+        } catch {
+          failed.push(String(r.title));
+        }
       }
+      toast(`${ok} cover dijana automatik.${failed.length ? ` Gagal: ${failed.join(', ')}.` : ''}`, failed.length ? 'yellow' : 'green', 9000);
+    } finally {
+      autoRunning = false;
+      setMsg(null);
     }
-    setMsg(null);
-    toast(`${ok} cover dijana.${failed.length ? ` Gagal: ${failed.join(', ')}.` : ''}`, failed.length ? 'yellow' : 'green', 9000);
   };
+  useEffect(() => { void run(false); }, [ver]);
   return (
     <div class="card row" style="justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap">
       <p class="small muted" style="flex:1;min-width:220px">
-        Cover ebook dijana automatik daripada <b>halaman pertama</b> PDF. Jana semula selepas menukar fail PDF.
-        Ebook besar ambil masa untuk dimuat turun.
+        {msg
+          ? <><i class="ph-bold ph-spinner spin" aria-hidden="true" /> Menjana cover {msg}. Biarkan halaman ini terbuka.</>
+          : <>Cover ebook dijana <b>automatik</b> daripada halaman pertama PDF: untuk ebook baharu, dan bila fail PDF ditukar.</>}
       </p>
-      <Button sm icon="ph-bold ph-image" disabled={!!msg} onClick={() => void run()}>{msg ? `Menjana ${msg}` : 'Jana cover semua ebook'}</Button>
+      <Button sm variant="outline" icon="ph-bold ph-image" disabled={!!msg} onClick={() => void run(true)}>Jana semula semua</Button>
     </div>
   );
 }
