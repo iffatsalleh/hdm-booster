@@ -23,6 +23,14 @@ export function publicRoutes(deps: Deps) {
   r.get('/cover/:id', async (c) => {
     const id = c.req.param('id');
     if (!UUID_RE.test(id)) return fail(c, 404, 'tiada');
+    // Cloudflare edge cache in front of the database: repeated loads (or abuse) of this public route do not
+    // spend the Hyperdrive query quota. Keyed by the full URL, so ?v= (the file version) busts it.
+    const edge = (globalThis as { caches?: { default?: Cache } }).caches?.default;
+    const key = new Request(c.req.url, { method: 'GET' });
+    if (edge) {
+      const hit = await edge.match(key);
+      if (hit) return new Response(hit.body, hit); // cached responses are immutable; the header middleware edits it
+    }
     // wrapped in an object: hive.json would JSON.parse a bare string cell
     const row = await deps.hive.json<{ b64: string | null } | null>(
       `select (select jsonb_build_object('b64', cover_jpeg) from ebooks where id = $1::uuid) as r`, [id]);
@@ -31,10 +39,12 @@ export function publicRoutes(deps: Deps) {
     const bin = atob(b64);
     const bytes = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return new Response(bytes, {
+    const res = new Response(bytes, {
       status: 200,
-      headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' },
+      headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=3600, s-maxage=86400' },
     });
+    if (edge) await edge.put(key, res.clone()).catch(() => undefined);
+    return res;
   });
 
   r.post('/register', async (c) => {

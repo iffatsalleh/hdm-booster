@@ -39,6 +39,16 @@ export function createApp(deps: Deps) {
     await next();
     c.res.headers.append('Vary', 'Origin');
     if (allowed) c.res.headers.set('Access-Control-Allow-Origin', origin!);
+    // Security headers on every response. API data is personal: never cached by browsers or proxies
+    // (the public cover image sets its own Cache-Control and keeps it).
+    const h = c.res.headers;
+    h.set('X-Content-Type-Options', 'nosniff');
+    h.set('Referrer-Policy', 'no-referrer');
+    h.set('X-Frame-Options', 'DENY');
+    h.set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+    h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    h.set('Cross-Origin-Resource-Policy', c.req.path.startsWith('/api/cover/') ? 'cross-origin' : 'same-site');
+    if (!h.has('Cache-Control')) h.set('Cache-Control', 'no-store');
   });
 
   // Request bodies are small JSON documents everywhere.

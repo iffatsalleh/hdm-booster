@@ -164,3 +164,20 @@ describe('admin boundary', () => {
     }
   });
 });
+
+describe('security headers', () => {
+  test('every response carries nosniff, no-referrer, deny framing, HSTS and no-store', async () => {
+    for (const [m, p] of [['GET', '/api/me'], ['GET', '/api/nope'], ['POST', '/api/admin/users']] as const) {
+      const res = await call(m, p);
+      expect(res.headers.get('X-Content-Type-Options'), p).toBe('nosniff');
+      expect(res.headers.get('Referrer-Policy'), p).toBe('no-referrer');
+      expect(res.headers.get('X-Frame-Options'), p).toBe('DENY');
+      expect(res.headers.get('Strict-Transport-Security'), p).toMatch(/max-age=\d+/);
+      expect(res.headers.get('Cache-Control'), p).toBe('no-store');
+    }
+  });
+  test('a malformed cover id is a 404 without touching the database', async () => {
+    const res = await app.request('/api/cover/not-a-uuid');
+    expect(res.status).toBe(404);
+  });
+});
