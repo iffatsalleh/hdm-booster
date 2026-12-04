@@ -84,13 +84,16 @@ function tryProcessEmailQueueNow_() {
 }
 
 /**
- * Deliver one email. Brevo first when BREVO_API_KEY + BREVO_SENDER_EMAIL are set (free plan ~300/day), else / then
- * Gmail (MailApp, ~100/day). Returns 'sent', or 'later' when every channel is out of quota (item stays pending).
+ * Deliver one email through the first channel that works: Brevo (BREVO_API_KEY + BREVO_SENDER_EMAIL, ~300/day free),
+ * Mailjet (MAILJET_API_KEY + MAILJET_SECRET_KEY + MAILJET_SENDER_EMAIL, ~200/day free), then Gmail (MailApp,
+ * ~100/day). Returns 'sent', or 'later' when every channel is out of quota (item stays pending).
  * Throws on a permanent failure (bad address etc.), which the caller records as failed.
- * `env` is injectable for tests: {brevoKey, brevoSender, fetch(url, opts) -> {code, text}, mailQuota(), mailSend(m)}.
+ * `env` is injectable for tests: {brevoKey, brevoSender, mjKey, mjSecret, mjSender, fetch(url, opts) -> {code, text},
+ * mailQuota(), mailSend(m)}.
  */
 function deliverEmail_(msg, env) {
   var brevoErr = null;
+  var mjErr = null;
   if (env.brevoKey && env.brevoSender) {
     var res = env.fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'post',
@@ -111,11 +114,34 @@ function deliverEmail_(msg, env) {
       throw new Error(brevoErr);
     }
   }
+  if (env.mjKey && env.mjSecret && env.mjSender) {
+    var mj = env.fetch('https://api.mailjet.com/v3.1/send', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { Authorization: 'Basic ' + env.b64(env.mjKey + ':' + env.mjSecret) },
+      payload: JSON.stringify({
+        Messages: [{
+          From: { Email: env.mjSender, Name: 'HDM Booster' },
+          To: [{ Email: msg.to }],
+          Subject: msg.subject,
+          TextPart: msg.body
+        }]
+      }),
+      muteHttpExceptions: true
+    });
+    var mjText = String(mj.text || '');
+    if (mj.code >= 200 && mj.code < 300 && !/"Status"\s*:\s*"error"/.test(mjText)) return 'sent';
+    mjErr = 'Mailjet HTTP ' + mj.code + ': ' + mjText.slice(0, 200);
+    // an invalid recipient is permanent; quota, auth, unvalidated sender etc. fall back to Gmail
+    if (/"ErrorCode"\s*:\s*"(mj-0013|send-0003)"/.test(mjText) || (mj.code === 400 && /"To\[0\]\.Email"|invalid email/i.test(mjText))) {
+      throw new Error(mjErr);
+    }
+  }
   if (env.mailQuota() > 5) {
     env.mailSend({ to: msg.to, subject: msg.subject, body: msg.body, name: 'HDM Booster' });
     return 'sent';
   }
-  if (brevoErr) console.error('email: ' + brevoErr + '; Gmail quota used up, will retry');
+  if (brevoErr || mjErr) console.error('email: ' + [brevoErr, mjErr].filter(Boolean).join('; ') + '; Gmail quota used up, will retry');
   return 'later';
 }
 
@@ -123,6 +149,10 @@ function mailEnv_() {
   return {
     brevoKey: prop('BREVO_API_KEY'),
     brevoSender: prop('BREVO_SENDER_EMAIL'),
+    mjKey: prop('MAILJET_API_KEY'),
+    mjSecret: prop('MAILJET_SECRET_KEY'),
+    mjSender: prop('MAILJET_SENDER_EMAIL'),
+    b64: function (s) { return Utilities.base64Encode(s); },
     fetch: function (url, opts) {
       var r = UrlFetchApp.fetch(url, opts);
       return { code: r.getResponseCode(), text: r.getContentText() };
