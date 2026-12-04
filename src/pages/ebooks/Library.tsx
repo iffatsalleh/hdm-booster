@@ -5,9 +5,12 @@ import { useEffect, useState } from 'preact/hooks';
 import { api } from '../../lib/api';
 import { bm } from '../../lib/errors';
 import { loadEbookShared, savedState, watchEbook, type LoadProgress } from '../../lib/ebookCache';
+import { openPdf } from '../../lib/pdf';
+import { printEbook, type PrintProgress } from '../../lib/printEbook';
+import { toast } from '../../ui/Toast';
 import { useSession, type CatalogEbook, type Reading } from '../../state/session';
 import { Button } from '../../ui/Button';
-import { coverTitle, dmy, ebookNo, isEbookOpen, knownPages, recentProgress } from '../../lib/reader';
+import { coverTitle, dmy, ebookNo, isEbookOpen, knownPages, recentProgress, watermarkText } from '../../lib/reader';
 import { Layout } from '../../ui/Layout';
 import { HealthNote } from '../../ui/Card';
 import { Empty } from '../../ui/Empty';
@@ -55,6 +58,39 @@ function startDownload(e: CatalogEbook, onProgress: (p: LoadProgress) => void): 
   return loadEbookShared(e.id, e.file_updated_at, ticket, onProgress, { queued: true });
 }
 
+/** "Cetak" on the card: the saved PDF is opened and printed page by page with the buyer-name watermark. */
+function PrintButton({ e }: { e: CatalogEbook }) {
+  const s = useSession();
+  const [prog, setProg] = useState<PrintProgress | null>(null);
+  const run = async () => {
+    setProg({ done: 0, total: 0 });
+    let doc: Awaited<ReturnType<typeof openPdf>> | null = null;
+    try {
+      const ticket = async () =>
+        (await api<{ ticket: string }>('POST', `/api/ebook/${encodeURIComponent(e.id)}/ticket`)).ticket;
+      const buf = await loadEbookShared(e.id, e.file_updated_at, ticket);
+      doc = await openPdf(buf);
+      const wm = watermarkText(s.profile ?? { full_name: null, phone: null, email: null });
+      await printEbook(doc, `${ebookNo(e)} ${e.title}`, wm, setProg);
+    } catch (err) {
+      toast(bm(err) || 'Cetakan tidak dapat disediakan. Cuba lagi.', 'red', 7000);
+    } finally {
+      void doc?.destroy();
+      setProg(null);
+    }
+  };
+  if (prog) {
+    return (
+      <Button sm block variant="ghost" style="margin-top:6px" disabled>
+        <i class="ph-bold ph-spinner spin" aria-hidden="true" /> {prog.total ? `Menyediakan ${prog.done}/${prog.total}` : 'Menyediakan…'}
+      </Button>
+    );
+  }
+  return (
+    <Button sm block variant="outline" icon="ph-bold ph-printer" style="margin-top:6px" onClick={() => void run()}>Cetak</Button>
+  );
+}
+
 function EbookAction({ e }: { e: CatalogEbook }) {
   const [st, setSt] = useState<DlState>({ k: 'checking' });
 
@@ -90,7 +126,12 @@ function EbookAction({ e }: { e: CatalogEbook }) {
   };
 
   if (st.k === 'ready') {
-    return <Button href={readHref(e)} sm block icon="ph-bold ph-book-open" style="margin-top:10px">Baca</Button>;
+    return (
+      <>
+        <Button href={readHref(e)} sm block icon="ph-bold ph-book-open" style="margin-top:10px">Baca</Button>
+        <PrintButton e={e} />
+      </>
+    );
   }
   if (st.k === 'downloading') {
     const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
