@@ -80,5 +80,10 @@ export function meRoutes(deps: Deps) {
     return ok(c, await deps.hive.json('select my_groups($1) as r', [c.get('user').uid]));
   });
 
+  // Videos: the YouTube id only for members holding the video's item; others get it locked.
+  r.get('/videos', auth, async (c) => {
+    return ok(c, await deps.hive.json('select my_videos($1) as r', [c.get('user').uid]));
+  });
+
   return r;
 }

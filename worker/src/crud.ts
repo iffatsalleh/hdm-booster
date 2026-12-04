@@ -31,6 +31,12 @@ export const CONTENT_TABLES: Record<string, TableSpec> = {
     cols: { item_key: 'text', batch_id: 'uuid', name: 'text', coach: 'text', description: 'text', invite_url: 'text' },
     order: '"item_key", "name", "id"',
   },
+  videos: {
+    pk: [['id', 'uuid']],
+    cols: { item_key: 'text', title: 'text', description: 'text', youtube: 'text', duration: 'text', sort: 'int',
+      active: 'boolean' },
+    order: '"sort", "created_at", "id"',
+  },
   packages: {
     pk: [['id', 'text']],
     cols: { id: 'text', name: 'text', price_rm: 'numeric', sellable: 'boolean' },

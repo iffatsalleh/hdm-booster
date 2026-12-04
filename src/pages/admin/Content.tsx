@@ -8,7 +8,7 @@ import { toast } from '../../ui/Toast';
 import { CrudTable } from './Crud';
 
 const TABS = [
-  ['batch', 'Batch & Fasa'], ['ebook', 'Ebook'], ['group', 'Group'], ['pakej', 'Pakej & Item'], ['templat', 'Templat & tetapan'],
+  ['batch', 'Batch & Fasa'], ['ebook', 'Ebook'], ['video', 'Video'], ['group', 'Group'], ['pakej', 'Pakej & Item'], ['templat', 'Templat & tetapan'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -66,6 +66,22 @@ export function Content() {
               { key: 'allow_download', label: 'Benarkan muat turun', type: 'bool' },
               { key: 'file_updated_at', label: 'Dikemas kini', type: 'datetime' },
               { key: 'sort', label: 'Susunan', type: 'number', list: false },
+            ]} />
+        ) : null}
+        {tab === 'video' ? (
+          <CrudTable title="Video" base={C('videos')} deleteAction="content.delete"
+            idOf={(r) => String(r.id)} labelOf={(r) => String(r.title)}
+            newRow={() => ({ item_key: 'sistem', active: true, sort: 0 })}
+            cols={[
+              { key: 'title', label: 'Tajuk', type: 'text', required: true },
+              { key: 'youtube', label: 'Link YouTube', type: 'text', required: true,
+                hint: 'Tampal link video YouTube (Unlisted), cth. https://youtu.be/xxxxxxxxxxx' },
+              { key: 'duration', label: 'Durasi', type: 'text', hint: 'Pilihan, cth. 6:30' },
+              { key: 'description', label: 'Penerangan', type: 'textarea', list: false },
+              { key: 'item_key', label: 'Akses (item)', type: 'select', required: true, options: itemOpts(),
+                hint: '"Sistem" = semua pembeli (Basic & Lengkap).' },
+              { key: 'sort', label: 'Susunan', type: 'number' },
+              { key: 'active', label: 'Aktif', type: 'bool' },
             ]} />
         ) : null}
         {tab === 'group' ? (

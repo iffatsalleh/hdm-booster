@@ -80,6 +80,7 @@ function seed(): State {
     tables: {
       batches: [{ ...batch, phases: batch.phases.map((p) => ({ ...p })) }],
       ebooks: catalog.ebooks.map((e, i) => ({ ...e, file_drive_id: i < 4 ? `1MockDriveFile${i + 1}xyz` : null })),
+      videos: [],
       groups: GROUPS.map((g) => ({ id: g.id, item_key: g.item_key, batch_id: null, name: g.name, coach: g.coach,
         description: g.description, invite_url: g.invite_url })),
       packages: packages.map(({ items: _i, ...k }) => ({ ...k })),
@@ -118,13 +119,14 @@ const save = () => {
 
 /** Pk spec per CRUD table (mirrors worker/src/crud.ts). */
 const PK: Record<string, string[]> = {
-  batches: ['id'], ebooks: ['id'], groups: ['id'], packages: ['id'], package_items: ['package_id', 'item_key'],
+  batches: ['id'], ebooks: ['id'], videos: ['id'], groups: ['id'], packages: ['id'], package_items: ['package_id', 'item_key'],
   items: ['key'], app_settings: ['key'], bcl_map: ['id'],
 };
 const COLS: Record<string, string[]> = {
   batches: ['name', 'sales_open_at', 'sales_close_at', 'program_start', 'program_end', 'phases', 'status'],
   ebooks: ['item_key', 'number', 'title', 'description', 'cover_url', 'file_drive_id', 'allow_download', 'file_updated_at', 'sort'],
   groups: ['item_key', 'batch_id', 'name', 'coach', 'description', 'invite_url'],
+  videos: ['item_key', 'title', 'description', 'youtube', 'duration', 'sort', 'active'],
   packages: ['id', 'name', 'price_rm', 'sellable'],
   package_items: ['package_id', 'item_key'],
   items: ['key', 'name', 'kind', 'sort', 'active'],

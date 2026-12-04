@@ -93,6 +93,19 @@ export async function mockApi<T>(method: string, path: string, body?: unknown): 
     return { purchases: PURCHASES[me.uid] ?? [], codes } as T;
   }
 
+  if (key === 'GET /api/videos') {
+    const V = [
+      { id: 'v1', title: 'Pengenalan HDM BOOSTER', description: 'Cara guna sistem dan apa yang perlu dibuat minggu pertama.', duration: '5:40', sort: 1, item: 'sistem', yt: 'aqz-KE-bpKQ' },
+      { id: 'v2', title: 'Kira TDEE & sasaran protein', description: null, duration: '6:55', sort: 2, item: 'sistem', yt: 'ScMzIvxBSi4' },
+      { id: 'v3', title: 'Latihan otot di rumah', description: null, duration: '7:10', sort: 3, item: 'group_muscle_mania', yt: 'ysz5S6PUM-U' },
+    ];
+    return V.map((v) => {
+      const locked = !me.entitlements.includes(v.item);
+      return { id: v.id, title: v.title, description: v.description, duration: v.duration, sort: v.sort, item_key: v.item,
+        locked, youtube_id: locked ? null : v.yt };
+    }) as T;
+  }
+
   if (key === 'GET /api/groups') {
     const sort = (k: string) => catalog.items.find((i) => i.key === k)?.sort ?? 99;
     return GROUPS.map((g) => {
