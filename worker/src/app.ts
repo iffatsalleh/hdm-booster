@@ -15,6 +15,9 @@ import { internalRoutes } from './routes/internal';
 const API_BODY_LIMIT = 16 * 1024;
 /** Apps Script forwards the full BCL transaction (purchase.raw, bcl-log payload). */
 const INTERNAL_BODY_LIMIT = 256 * 1024;
+/** Admin cover upload (a small JPEG of page 1, base64). */
+const COVER_BODY_LIMIT = 160 * 1024;
+const COVER_UPLOAD_RE = /^\/api\/admin\/ebooks\/[^/]+\/cover$/;
 
 export function createApp(deps: Deps) {
   const app = new Hono<AppEnv>();
@@ -40,7 +43,9 @@ export function createApp(deps: Deps) {
 
   // Request bodies are small JSON documents everywhere.
   const tooLarge = (c: Parameters<typeof fail>[0]) => fail(c, 413, 'terlalu_besar');
-  app.use('/api/*', bodyLimit({ maxSize: API_BODY_LIMIT, onError: tooLarge }));
+  const apiLimit = bodyLimit({ maxSize: API_BODY_LIMIT, onError: tooLarge });
+  const coverLimit = bodyLimit({ maxSize: COVER_BODY_LIMIT, onError: tooLarge });
+  app.use('/api/*', (c, next) => (COVER_UPLOAD_RE.test(c.req.path) ? coverLimit(c, next) : apiLimit(c, next)));
   app.use('/internal/*', bodyLimit({ maxSize: INTERNAL_BODY_LIMIT, onError: tooLarge }));
 
   // Admin boundary: EVERY /api/admin/* path (existing or not) needs a profile with the superadmin role,

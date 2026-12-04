@@ -2,6 +2,9 @@
 import { useState } from 'preact/hooks';
 import { Button } from '../../ui/Button';
 import { act, adminApi, AdminShell, useLoad, type Row } from './ui';
+import { makeCover } from '../../lib/coverGen';
+import { bm } from '../../lib/errors';
+import { toast } from '../../ui/Toast';
 import { CrudTable } from './Crud';
 
 const TABS = [
@@ -47,11 +50,12 @@ export function Content() {
               { key: 'phases', label: 'Fasa', type: 'phases' },
             ]} />
         ) : null}
+        {tab === 'ebook' ? <CoversAll /> : null}
         {tab === 'ebook' ? (
           <CrudTable title="Ebook" base={C('ebooks')} deleteAction="content.delete"
             idOf={(r) => String(r.id)} labelOf={(r) => String(r.title)}
             newRow={() => ({ allow_download: false, sort: 0 })}
-            extra={(r, reload) => <MarkUpdated row={r} reload={reload} />}
+            extra={(r, reload) => <><MarkUpdated row={r} reload={reload} /> <CoverOne row={r} /></>}
             cols={[
               { key: 'number', label: 'No.', type: 'number' },
               { key: 'title', label: 'Tajuk', type: 'text', required: true },
@@ -129,5 +133,61 @@ function MarkUpdated({ row, reload }: { row: Row; reload: () => void }) {
       setBusy(false);
       if (r) reload();
     }}>Tanda dikemas kini</Button>
+  );
+}
+
+const api = <T,>(method: 'POST', path: string, body?: unknown) => adminApi<T>(method, path, body);
+
+/** "Jana cover" for one ebook: page 1 of its PDF becomes the cover readers see. */
+function CoverOne({ row }: { row: Row }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  if (!row.file_drive_id) return null;
+  const run = async () => {
+    setMsg('Memuat turun…');
+    try {
+      await makeCover(String(row.id), api, (p) => setMsg(p.cached ? 'Menjana…' : `Memuat turun ${p.done}/${p.total}`));
+      toast(`Cover "${String(row.title)}" dijana daripada halaman 1.`, 'green');
+    } catch (e) {
+      toast(bm(e) || 'Cover tidak dapat dijana.', 'red', 7000);
+    } finally {
+      setMsg(null);
+    }
+  };
+  return (
+    <Button sm variant="outline" loading={false} disabled={!!msg} onClick={() => void run()}>
+      {msg ?? 'Jana cover'}
+    </Button>
+  );
+}
+
+/** Make covers for every ebook that has a file, one after another. */
+function CoversAll() {
+  const [msg, setMsg] = useState<string | null>(null);
+  const run = async () => {
+    const rows = ((await act(() => adminApi<Row[]>('GET', C('ebooks')))) ?? []).filter((r) => r.file_drive_id);
+    let ok = 0;
+    const failed: string[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      const tag = `${i + 1}/${rows.length} ${String(r.title)}`;
+      setMsg(tag);
+      try {
+        await makeCover(String(r.id), api, (p) => setMsg(`${tag}: ${p.cached ? 'menjana' : `muat turun ${p.done}/${p.total}`}`));
+        ok++;
+      } catch {
+        failed.push(String(r.title));
+      }
+    }
+    setMsg(null);
+    toast(`${ok} cover dijana.${failed.length ? ` Gagal: ${failed.join(', ')}.` : ''}`, failed.length ? 'yellow' : 'green', 9000);
+  };
+  return (
+    <div class="card row" style="justify-content:space-between;gap:10px;margin-bottom:12px;flex-wrap:wrap">
+      <p class="small muted" style="flex:1;min-width:220px">
+        Cover ebook dijana automatik daripada <b>halaman pertama</b> PDF. Jana semula selepas menukar fail PDF.
+        Ebook besar ambil masa untuk dimuat turun.
+      </p>
+      <Button sm icon="ph-bold ph-image" disabled={!!msg} onClick={() => void run()}>{msg ? `Menjana ${msg}` : 'Jana cover semua ebook'}</Button>
+    </div>
   );
 }

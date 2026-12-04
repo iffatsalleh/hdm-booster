@@ -7,6 +7,7 @@ import { bm } from '../../lib/errors';
 import { loadEbookShared, savedState, watchEbook, type LoadProgress } from '../../lib/ebookCache';
 import { openPdf } from '../../lib/pdf';
 import { printEbook, type PrintProgress } from '../../lib/printEbook';
+import { coverSrc } from '../../lib/coverGen';
 import { toast } from '../../ui/Toast';
 import { useSession, type CatalogEbook, type Reading } from '../../state/session';
 import { Button } from '../../ui/Button';
@@ -20,11 +21,14 @@ import { UpgradeButton, upgradeHref } from '../../ui/Upgrade';
 const safeImg = (u: string | null) => (u && /^https:\/\//i.test(u) ? u : null);
 
 export function Cover({ e }: { e: CatalogEbook }) {
-  const img = safeImg(e.cover_url);
+  // an https cover_url set by the admin wins; else the cover generated from page 1; else the coloured tile
+  const [failed, setFailed] = useState(false);
+  const img = safeImg(e.cover_url) ?? (failed ? null : coverSrc(e.id, e.file_updated_at));
   return (
-    <div class={`cover g${((e.sort - 1) % 4 + 4) % 4 + 1}`} style={img ? 'padding:0' : undefined}>
+    <div class={`cover g${((e.sort - 1) % 4 + 4) % 4 + 1}`} style={img ? 'padding:0;background:#fff' : undefined}>
       {img ? (
-        <img src={img} alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover" />
+        <img src={img} alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;object-position:top"
+          onError={() => setFailed(true)} />
       ) : (
         <>
           <span class="no">{ebookNo(e)}</span>

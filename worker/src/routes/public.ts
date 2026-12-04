@@ -2,7 +2,7 @@
 // phone must match a purchase, and the profile is created with the email of the account we just made.
 import { Hono } from 'hono';
 import type { AppEnv, Deps } from '../types';
-import { fail, ok, readBody } from '../errors';
+import { fail, ok, readBody, UUID_RE } from '../errors';
 import { normalizeEmail, normalizePhone } from '../../../src/lib/phone';
 
 const KIND = 'register';
@@ -18,6 +18,21 @@ type Complete = { ok: boolean; reason?: string; entitlements?: string[] };
 
 export function publicRoutes(deps: Deps) {
   const r = new Hono<AppEnv>();
+
+  // Ebook cover (page 1 thumbnail made by the admin). Not sensitive: no token, so a plain <img> can load it.
+  r.get('/cover/:id', async (c) => {
+    const id = c.req.param('id');
+    if (!UUID_RE.test(id)) return fail(c, 404, 'tiada');
+    const b64 = await deps.hive.json<string | null>('select to_jsonb(cover_jpeg) as r from ebooks where id = $1::uuid', [id]);
+    if (typeof b64 !== 'string' || !b64) return fail(c, 404, 'tiada');
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new Response(bytes, {
+      status: 200,
+      headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff' },
+    });
+  });
 
   r.post('/register', async (c) => {
     // rate-limit subject: client IP (never null: falls back to 'unknown')

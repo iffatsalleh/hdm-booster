@@ -38,6 +38,8 @@ export const ADMIN_ROUTE_LIST: AdminRoute[] = [
   { method: 'POST', pattern: '/api/admin/purchases/:id/reprocess' },
   { method: 'POST', pattern: '/api/admin/purchases/:id/resend-welcome' },
   { method: 'POST', pattern: '/api/admin/purchases/resend-welcome' },
+  { method: 'POST', pattern: '/api/admin/ebooks/:id/cover' },
+  { method: 'POST', pattern: '/api/admin/ebooks/:id/ticket' },
   { method: 'GET', pattern: '/api/admin/orders/orphans' },
   { method: 'POST', pattern: '/api/admin/orders/:orderRef/reprocess' },
   { method: 'GET', pattern: '/api/admin/bcl-map' },
@@ -69,7 +71,7 @@ export const INTERNAL_ROUTES = [
 ];
 
 /** Public /api routes (no token). */
-export const PUBLIC_ROUTES = ['POST /api/register'];
+export const PUBLIC_ROUTES = ['POST /api/register', 'GET /api/cover/:id'];
 
 /** Unrouted /api/admin paths: the prefix guard must still answer 401/403 (never 404 to a non-admin). */
 export const UNROUTED_ADMIN: [string, string][] = [

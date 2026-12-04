@@ -6,7 +6,7 @@ import type { Context } from 'hono';
 import type { AppEnv, Deps } from '../types';
 import { dbFail, fail, ok, readBody, UUID_RE } from '../errors';
 import { requireRole } from '../guard';
-import { signHmac } from '../hmac';
+import { signHmac, signTicket } from '../hmac';
 import { BCL_MAP, CONTENT_TABLES, CrudInputError, crud, type TableSpec } from '../crud';
 
 /** Paths (relative to /api/admin) a coach may GET. Kept here, enforced by the prefix gate in app.ts. */
@@ -263,6 +263,44 @@ export function adminRoutes(deps: Deps) {
         [actor(c), ids],
       );
       return ok(c, res);
+    }));
+
+  // File ticket for any ebook (superadmin), so the cover can be made from page 1 without owning the package.
+  r.post('/ebooks/:id/ticket', sa, async (c) =>
+    run(c, async () => {
+      const id = c.req.param('id');
+      if (!UUID_RE.test(id)) return fail(c, 404, 'tiada');
+      const row = await deps.hive.json<{ fileId: string | null; updatedAt: string | null } | null>(
+        `select jsonb_build_object('fileId', nullif(btrim(file_drive_id), ''), 'updatedAt', file_updated_at) as r
+           from ebooks where id = $1::uuid`,
+        [id],
+      );
+      if (!row) return fail(c, 404, 'tiada');
+      if (!row.fileId) return fail(c, 404, 'tiada_fail');
+      const ticket = await signTicket(deps.secrets.ticket, { ebookId: id, fileId: row.fileId, uid: c.get('user').uid },
+        Math.floor(deps.now() / 1000));
+      return ok(c, { ticket, updatedAt: row.updatedAt ?? null });
+    }));
+
+  // Ebook cover from page 1 (JPEG rendered in the admin's browser). null clears it.
+  r.post('/ebooks/:id/cover', sa, async (c) =>
+    run(c, async () => {
+      const id = c.req.param('id');
+      if (!UUID_RE.test(id)) return fail(c, 404, 'tiada');
+      const body = await readBody(c);
+      const jpeg = body?.jpeg_b64;
+      const ok64 = jpeg === null || (typeof jpeg === 'string' && jpeg.length > 100 && jpeg.length <= 200000
+        && /^[A-Za-z0-9+/]+={0,2}$/.test(jpeg) && jpeg.startsWith('/9j/')); // JPEG magic FF D8 FF
+      if (!ok64) return fail(c, 400, 'data_tidak_sah');
+      const res = await deps.hive.json<{ ok: boolean } | null>(
+        `with u as (update ebooks set cover_jpeg = $3, cover_updated_at = case when $3::text is null then null else now() end
+                     where id = $2::uuid and 'superadmin' = any(roles_for($1)) returning id)
+         select (select jsonb_build_object('ok', true)
+                   from (select log_audit($1, 'ebook.cover', 'ebook', $2::text, jsonb_build_object('cleared', $3::text is null))) z)
+           as r from u`,
+        [actor(c), id, jpeg],
+      );
+      return res ? ok(c, {}) : fail(c, 404, 'tiada');
     }));
 
   // ---------------- superadmin: BCL form map + content CRUD (whitelisted tables) ----------------
