@@ -25,7 +25,7 @@ export function Cover({ e }: { e: CatalogEbook }) {
   const [failed, setFailed] = useState(false);
   const img = safeImg(e.cover_url) ?? (failed ? null : coverSrc(e.id, e.file_updated_at));
   return (
-    <div class={`cover g${((e.sort - 1) % 4 + 4) % 4 + 1}`} style={img ? 'padding:0;background:#fff' : undefined}>
+    <div class={`cover g${((e.sort - 1) % 4 + 4) % 4 + 1}`} style={img ? 'padding:0' : undefined}>
       {img ? (
         <img src={img} alt="" loading="lazy" style="width:100%;height:100%;object-fit:cover;object-position:top"
           onError={() => setFailed(true)} />
