@@ -6,6 +6,7 @@ import { api } from '../../lib/api';
 import { ApiError, bm } from '../../lib/errors';
 import { forgetEbook, loadEbookShared } from '../../lib/ebookCache';
 import { openPdf, type PdfDoc } from '../../lib/pdf';
+import { printEbook, type PrintProgress } from '../../lib/printEbook';
 import {
   createDebouncer, drawWatermark, ebookFilename, ebookNo, noteProgress, openEbookDoc, recentProgress, rememberPages,
   watermarkText,
@@ -308,6 +309,23 @@ function ReadyView(p: ReadyProps) {
     }
   };
 
+  // Print: pages rendered with the name watermark into images; the PDF itself is never handed out
+  const [printing, setPrinting] = useState<PrintProgress | null>(null);
+  const stopPrint = useRef(false);
+  const print = async () => {
+    if (printing) return;
+    stopPrint.current = false;
+    setPrinting({ done: 0, total: n });
+    try {
+      const r = await printEbook(p.doc, p.title, p.wm, setPrinting, () => stopPrint.current);
+      if (r === 'cancelled') toast('Cetakan dibatalkan.', 'yellow');
+    } catch {
+      toast('Cetakan tidak dapat disediakan. Cuba di komputer, atau cuba lagi.', 'red', 7000);
+    } finally {
+      setPrinting(null);
+    }
+  };
+
   const download = () => {
     const url = URL.createObjectURL(new Blob([p.buf], { type: 'application/pdf' }));
     const a = document.createElement('a');
@@ -351,15 +369,22 @@ function ReadyView(p: ReadyProps) {
         ))}
       </div>
 
-      {p.allowDownload ? (
-        <div style="padding:4px 12px 0">
+      <div style="padding:4px 12px 0">
+        {printing ? (
+          <div role="status" aria-live="polite" style="padding:6px 0">
+            <div class="bar"><span style={`width:${Math.round((printing.done / Math.max(1, printing.total)) * 100)}%`} /></div>
+            <div class="row" style="justify-content:space-between;margin-top:6px">
+              <span class="tiny muted"><i class="ph-bold ph-spinner spin" aria-hidden="true" /> Menyediakan cetakan {printing.done}/{printing.total}</span>
+              <Button variant="ghost" sm onClick={() => { stopPrint.current = true; }}>Batal</Button>
+            </div>
+          </div>
+        ) : (
+          <Button variant="ghost" block sm icon="ph-bold ph-printer" onClick={() => void print()}>Cetak ebook</Button>
+        )}
+        {p.allowDownload ? (
           <Button variant="ghost" block sm icon="ph-bold ph-download-simple" onClick={download}>Muat turun PDF</Button>
-        </div>
-      ) : (
-        <p class="tiny muted" style="text-align:center;padding:0 16px">
-          <i class="ph ph-prohibit" aria-hidden="true" /> Muat turun tidak dibenarkan untuk ebook ini
-        </p>
-      )}
+        ) : null}
+      </div>
 
       <div class="reader-bar">
         <div class="ctl">
