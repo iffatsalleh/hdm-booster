@@ -23,7 +23,10 @@ export function publicRoutes(deps: Deps) {
   r.get('/cover/:id', async (c) => {
     const id = c.req.param('id');
     if (!UUID_RE.test(id)) return fail(c, 404, 'tiada');
-    const b64 = await deps.hive.json<string | null>('select to_jsonb(cover_jpeg) as r from ebooks where id = $1::uuid', [id]);
+    // wrapped in an object: hive.json would JSON.parse a bare string cell
+    const row = await deps.hive.json<{ b64: string | null } | null>(
+      `select (select jsonb_build_object('b64', cover_jpeg) from ebooks where id = $1::uuid) as r`, [id]);
+    const b64 = row?.b64;
     if (typeof b64 !== 'string' || !b64) return fail(c, 404, 'tiada');
     const bin = atob(b64);
     const bytes = new Uint8Array(bin.length);
