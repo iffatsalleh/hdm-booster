@@ -8,6 +8,7 @@ import { Card, HealthNote } from '../ui/Card';
 import { Empty } from '../ui/Empty';
 import { LockBadge } from '../ui/LockBadge';
 import { UpgradeButton } from '../ui/Upgrade';
+import { YtPlayer } from '../ui/YtPlayer';
 
 export type Video = {
   id: string;
@@ -111,11 +112,7 @@ export function VideoPlay({ id }: { id: string }) {
       ) : null}
       {v && yt ? (
         <>
-          <div style="position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000">
-            <iframe src={embedUrl(yt)} title={v.title} style="position:absolute;inset:0;width:100%;height:100%;border:0"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-              allowFullScreen referrerpolicy="strict-origin-when-cross-origin" loading="lazy" />
-          </div>
+          <YtPlayer key={yt} id={yt} title={v.title} thumb={thumbUrl(yt)} />
           <h2 style="font-size:18px;margin-top:12px">{v.title}</h2>
           {v.duration ? <p class="tiny muted">{v.duration}</p> : null}
           {v.description ? <p class="small" style="margin-top:8px;white-space:pre-line">{v.description}</p> : null}
