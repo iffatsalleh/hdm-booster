@@ -355,7 +355,17 @@ function ReadyView(p: ReadyProps) {
         <div class="in">
           <a class="back" href="#/ebook" aria-label="Kembali"><i class="ph-bold ph-caret-left" aria-hidden="true" /></a>
           <div><b>{p.title}</b><span class="tiny muted">Hal. {page} / {n}</span></div>
+          {printing ? (
+            <button type="button" class="btn sm ghost" onClick={() => { stopPrint.current = true; }} aria-label="Batal cetakan">
+              <i class="ph-bold ph-spinner spin" aria-hidden="true" /> {printing.done}/{printing.total} · Batal
+            </button>
+          ) : (
+            <button type="button" class="btn sm outline" onClick={() => void print()} aria-label="Cetak ebook">
+              <i class="ph-bold ph-printer" aria-hidden="true" /> Cetak
+            </button>
+          )}
         </div>
+        {printing ? <p class="tiny muted" style="padding:0 12px 6px">Menyediakan cetakan… halaman besar mungkin ambil masa.</p> : null}
         <div class="bar"><span style={`width:${Math.round((page / n) * 100)}%`} /></div>
       </header>
 
@@ -369,22 +379,11 @@ function ReadyView(p: ReadyProps) {
         ))}
       </div>
 
-      <div style="padding:4px 12px 0">
-        {printing ? (
-          <div role="status" aria-live="polite" style="padding:6px 0">
-            <div class="bar"><span style={`width:${Math.round((printing.done / Math.max(1, printing.total)) * 100)}%`} /></div>
-            <div class="row" style="justify-content:space-between;margin-top:6px">
-              <span class="tiny muted"><i class="ph-bold ph-spinner spin" aria-hidden="true" /> Menyediakan cetakan {printing.done}/{printing.total}</span>
-              <Button variant="ghost" sm onClick={() => { stopPrint.current = true; }}>Batal</Button>
-            </div>
-          </div>
-        ) : (
-          <Button variant="ghost" block sm icon="ph-bold ph-printer" onClick={() => void print()}>Cetak ebook</Button>
-        )}
-        {p.allowDownload ? (
+      {p.allowDownload ? (
+        <div style="padding:4px 12px 0">
           <Button variant="ghost" block sm icon="ph-bold ph-download-simple" onClick={download}>Muat turun PDF</Button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       <div class="reader-bar">
         <div class="ctl">
