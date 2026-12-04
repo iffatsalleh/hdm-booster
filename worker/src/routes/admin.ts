@@ -239,6 +239,32 @@ export function adminRoutes(deps: Deps) {
       return res ? ok(c, res) : fail(c, 404, 'pembelian_tidak_wujud');
     }));
 
+  // Bulk resend of the welcome (register) email. Skips cancelled purchases, rows without email, and purchases whose
+  // welcome email is still waiting in the queue (no double send). One audit row per call.
+  r.post('/purchases/resend-welcome', sa, async (c) =>
+    run(c, async () => {
+      const body = await readBody(c);
+      const ids = Array.isArray(body?.ids) ? body.ids : null;
+      if (!ids || ids.length === 0 || ids.length > 500 || !ids.every((x: unknown) => typeof x === 'string' && UUID_RE.test(x))) {
+        return fail(c, 400, 'data_tidak_sah');
+      }
+      const res = await deps.hive.json<{ queued: number; skipped: number }>(
+        `with pu as (select p.id, p.email from purchases p
+                      where p.id = any($2::uuid[]) and p.email is not null and p.status <> 'dibatalkan'
+                        and 'superadmin' = any(roles_for($1))
+                        and not exists (select 1 from email_queue e where e.ref_id = p.id::text and e.status = 'pending')),
+              q as (insert into email_queue (to_email, subject, kind, ref_id)
+                    select email, 'Pembelian anda telah diterima - HDM Booster', 'purchase_welcome', id::text from pu
+                    returning id),
+              a as (select log_audit($1, 'purchase.resend_welcome_bulk', 'purchase', null,
+                                     jsonb_build_object('requested', cardinality($2::uuid[]), 'queued', (select count(*) from q))))
+         select jsonb_build_object('queued', (select count(*) from q), 'skipped', cardinality($2::uuid[]) - (select count(*) from q)) as r
+           from a`,
+        [actor(c), ids],
+      );
+      return ok(c, res);
+    }));
+
   // ---------------- superadmin: BCL form map + content CRUD (whitelisted tables) ----------------
   const mountCrud = (base: string, resolve: (c: Context<AppEnv>) => [string, TableSpec] | null, prefix: string) => {
     const tbl = (c: Context<AppEnv>) => {

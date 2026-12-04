@@ -8,7 +8,7 @@ import { useSession } from '../../state/session';
 import { Button } from '../../ui/Button';
 import { toast } from '../../ui/Toast';
 import {
-  act, ActionsButton, adminApi, AdminShell, confirmed, ErrorBox, Loading, Modal, PickParticipant, PkgBadge, SearchBox,
+  act, ActionsButton, adminApi, AdminShell, confirmDialog, confirmed, ErrorBox, Loading, Modal, PickParticipant, PkgBadge, SearchBox,
   Select, StatusBadge, useLoad, useSettings, type Row,
 } from './ui';
 import { ManualPurchase, RestorePurchase, SetBuyer, SetPackage } from './PurchaseForms';
@@ -36,6 +36,33 @@ export function Purchases(p: { query?: Record<string, string> }) {
   const [restoreFor, setRestoreFor] = useState<Row | null>(null);
   const [manual, setManual] = useState(false);
   const pkgs = s.catalog?.packages ?? [];
+  // bulk "Hantar emel daftar": selected purchase ids (only rows with an email that are not cancelled)
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [sending, setSending] = useState(false);
+  const canMail = (r: Row) => !!r.email && r.status !== 'dibatalkan';
+  useEffect(() => setSel(new Set()), [status, batchId, q]);
+  const toggle = (id: string) => setSel((o) => {
+    const n = new Set(o);
+    if (n.has(id)) n.delete(id); else n.add(id);
+    return n;
+  });
+  const eligible = (list.data ?? []).filter(canMail);
+  const allOn = eligible.length > 0 && eligible.every((r) => sel.has(String(r.id)));
+  const toggleAll = () => setSel(allOn ? new Set() : new Set(eligible.map((r) => String(r.id))));
+  const bulkMail = async () => {
+    const ids = [...sel];
+    const ok = await confirmDialog({
+      title: 'Hantar emel daftar?', confirm: `Ya, hantar ${ids.length} emel`,
+      text: <>Emel "daftar akaun" akan dihantar kepada <b>{ids.length}</b> pembeli dipilih. Pembeli yang emelnya masih dalam baris gilir tidak akan menerima emel berganda.</>,
+    });
+    if (!ok) return;
+    setSending(true);
+    const r = await act(() => adminApi<{ queued: number; skipped: number }>('POST', '/api/admin/purchases/resend-welcome', { ids }));
+    setSending(false);
+    if (!r) return;
+    toast(`${r.queued} emel dimasukkan ke baris gilir${r.skipped ? `, ${r.skipped} dilangkau (masih menunggu / tiada emel / dibatalkan)` : ''}. Emel dihantar dalam masa ~30 minit.`, 'green', 9000);
+    setSel(new Set());
+  };
 
   // links such as #/admin/pembelian?status=perlu_semakan (Ringkasan) pick the tab
   useEffect(() => setStatus(p.query?.status ?? ''), [p.query?.status]);
@@ -107,16 +134,27 @@ export function Purchases(p: { query?: Record<string, string> }) {
           </button>
         ))}
       </div>
+      {sel.size ? (
+        <div class="card row" style="justify-content:space-between;gap:10px;margin-bottom:10px;padding:10px 16px;flex-wrap:wrap">
+          <b class="small">{sel.size} pembeli dipilih</b>
+          <div class="row" style="gap:8px">
+            <Button sm variant="ghost" onClick={() => setSel(new Set())}>Kosongkan</Button>
+            <Button sm icon="ph-bold ph-envelope-simple" loading={sending} onClick={() => void bulkMail()}>Hantar emel daftar</Button>
+          </div>
+        </div>
+      ) : null}
       <div class="card" style="padding:0 16px 16px">
         {list.error ? <div style="padding-top:16px"><ErrorBox text={list.error} retry={() => void list.reload()} /></div> : null}
         {list.loading && !list.data ? <Loading /> : null}
         {list.data ? (
           <div class="tbl-wrap">
             <table class="t">
-              <thead><tr><th>Order ref</th><th>Nama</th><th>Emel</th><th>Telefon</th><th>Pakej</th><th>Jumlah</th><th>Tarikh bayar</th><th>Status</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
+              <thead><tr><th style="width:32px"><input type="checkbox" aria-label="Pilih semua" checked={allOn} disabled={!eligible.length} onChange={toggleAll} /></th><th>Order ref</th><th>Nama</th><th>Emel</th><th>Telefon</th><th>Pakej</th><th>Jumlah</th><th>Tarikh bayar</th><th>Status</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
               <tbody>
                 {list.data.map((r) => (
                   <tr key={String(r.id)}>
+                    <td><input type="checkbox" aria-label={`Pilih ${String(r.order_ref)}`} disabled={!canMail(r)}
+                      checked={sel.has(String(r.id))} onChange={() => toggle(String(r.id))} /></td>
                     <td><span class="mono">{String(r.order_ref)}</span></td>
                     <td><b>{String(r.buyer_name ?? '—')}</b>{r.claimed_by ? <div><a class="small" href={`#/admin/peserta/${encodeURIComponent(String(r.claimed_by))}`}>Lihat peserta</a></div> : null}</td>
                     <td>{String(r.email ?? '—')}{r.squatter_suspect ? (

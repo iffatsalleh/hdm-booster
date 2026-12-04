@@ -83,23 +83,77 @@ function tryProcessEmailQueueNow_() {
   return true;
 }
 
+/**
+ * Deliver one email. Brevo first when BREVO_API_KEY + BREVO_SENDER_EMAIL are set (free plan ~300/day), else / then
+ * Gmail (MailApp, ~100/day). Returns 'sent', or 'later' when every channel is out of quota (item stays pending).
+ * Throws on a permanent failure (bad address etc.), which the caller records as failed.
+ * `env` is injectable for tests: {brevoKey, brevoSender, fetch(url, opts) -> {code, text}, mailQuota(), mailSend(m)}.
+ */
+function deliverEmail_(msg, env) {
+  var brevoErr = null;
+  if (env.brevoKey && env.brevoSender) {
+    var res = env.fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { 'api-key': env.brevoKey, accept: 'application/json' },
+      payload: JSON.stringify({
+        sender: { name: 'HDM Booster', email: env.brevoSender },
+        to: [{ email: msg.to }],
+        subject: msg.subject,
+        textContent: msg.body
+      }),
+      muteHttpExceptions: true
+    });
+    if (res.code >= 200 && res.code < 300) return 'sent';
+    brevoErr = 'Brevo HTTP ' + res.code + ': ' + String(res.text || '').slice(0, 200);
+    // a bad recipient is permanent; anything else (quota 402/429, auth, outage) falls back to Gmail
+    if (res.code === 400 && /email|recipient/i.test(String(res.text || '')) && !/sender/i.test(String(res.text || ''))) {
+      throw new Error(brevoErr);
+    }
+  }
+  if (env.mailQuota() > 5) {
+    env.mailSend({ to: msg.to, subject: msg.subject, body: msg.body, name: 'HDM Booster' });
+    return 'sent';
+  }
+  if (brevoErr) console.error('email: ' + brevoErr + '; Gmail quota used up, will retry');
+  return 'later';
+}
+
+function mailEnv_() {
+  return {
+    brevoKey: prop('BREVO_API_KEY'),
+    brevoSender: prop('BREVO_SENDER_EMAIL'),
+    fetch: function (url, opts) {
+      var r = UrlFetchApp.fetch(url, opts);
+      return { code: r.getResponseCode(), text: r.getContentText() };
+    },
+    mailQuota: function () { return MailApp.getRemainingDailyQuota(); },
+    mailSend: function (m) { MailApp.sendEmail(m); }
+  };
+}
+
 /** Unlocked inner worker: callers must hold the script lock (the two functions above). */
 function processEmailQueue_() {
-  var items = workerData('GET', '/internal/email-queue?limit=20');
-  var list = (items && items.items) || items || [];
-  for (var i = 0; i < list.length; i++) {
-    if (MailApp.getRemainingDailyQuota() <= 5) break;
-    var it = list[i];
-    var sent = false;
-    var failMsg = null;
-    try {
-      var m = renderEmail(it);
-      MailApp.sendEmail({ to: it.to_email || it.email, subject: m.subject, body: m.body, name: 'HDM Booster' });
-      sent = true;
-    } catch (err) {
-      failMsg = String(err).slice(0, 500);
+  var env = mailEnv_();
+  for (var round = 0; round < 10; round++) { // up to 200 per run; stops early when the queue or quota runs out
+    var items = workerData('GET', '/internal/email-queue?limit=20');
+    var list = (items && items.items) || items || [];
+    if (!list.length) return;
+    for (var i = 0; i < list.length; i++) {
+      var it = list[i];
+      var outcome;
+      var failMsg = null;
+      try {
+        var m = renderEmail(it);
+        outcome = deliverEmail_({ to: it.to_email || it.email, subject: m.subject, body: m.body }, env);
+      } catch (err) {
+        outcome = 'failed';
+        failMsg = String(err).slice(0, 500);
+      }
+      if (outcome === 'later') return; // out of quota everywhere: leave the rest pending for the next run
+      setQueueStatus(it.id, outcome === 'sent' ? 'sent' : 'failed', failMsg);
     }
-    setQueueStatus(it.id, sent ? 'sent' : 'failed', failMsg);
+    if (list.length < 20) return;
   }
 }
 

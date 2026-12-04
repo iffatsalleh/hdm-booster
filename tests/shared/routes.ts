@@ -37,6 +37,7 @@ export const ADMIN_ROUTE_LIST: AdminRoute[] = [
   { method: 'POST', pattern: '/api/admin/purchases/:id/action' },
   { method: 'POST', pattern: '/api/admin/purchases/:id/reprocess' },
   { method: 'POST', pattern: '/api/admin/purchases/:id/resend-welcome' },
+  { method: 'POST', pattern: '/api/admin/purchases/resend-welcome' },
   { method: 'GET', pattern: '/api/admin/orders/orphans' },
   { method: 'POST', pattern: '/api/admin/orders/:orderRef/reprocess' },
   { method: 'GET', pattern: '/api/admin/bcl-map' },

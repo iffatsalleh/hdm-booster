@@ -308,6 +308,13 @@ export function adminMock<T>(method: string, fullPath: string, body: unknown, me
           && emails.has(String(p.email ?? '').trim().toLowerCase()) }))
       .sort((p, q) => String(q.created_at).localeCompare(String(p.created_at)))));
   }
+  if (method === 'POST' && path === '/api/admin/purchases/resend-welcome') {
+    const ids = Array.isArray(b.ids) ? (b.ids as string[]) : [];
+    if (!ids.length || ids.length > 500) fail(400, 'data_tidak_sah', 'Maklumat tidak lengkap atau tidak sah. Semak semula dan cuba lagi.');
+    const ok = st.purchases.filter((y) => ids.includes(y.id as string) && y.email && y.status !== 'dibatalkan');
+    audit(me.uid, 'purchase.resend_welcome_bulk', 'purchase', null as unknown as string, { requested: ids.length, queued: ok.length });
+    return out({ queued: ok.length, skipped: ids.length - ok.length });
+  }
   if (method === 'POST' && (x = m(/^\/api\/admin\/purchases\/([^/]+)\/(action|reprocess|resend-welcome)$/))) {
     const p = st.purchases.find((y) => y.id === x![1]);
     if (!p) fail(404, 'pembelian_tidak_wujud', 'Pembelian tidak dijumpai.');
