@@ -2,6 +2,7 @@
 // video's item; others see the card locked. #/video/:id plays one inside the app (youtube-nocookie embed).
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../lib/api';
+import { useSession } from '../state/session';
 import { bm } from '../lib/errors';
 import { Layout } from '../ui/Layout';
 import { Card, HealthNote } from '../ui/Card';
@@ -26,16 +27,19 @@ export const thumbUrl = (yt: string) => `https://i.ytimg.com/vi/${yt}/hqdefault.
 export const embedUrl = (yt: string) =>
   `https://www.youtube-nocookie.com/embed/${yt}?rel=0&modestbranding=1&playsinline=1`;
 
-let cache: Video[] | null = null;
+// per account: what is locked depends on the member's package
+let cache: { uid: string | null; list: Video[] } | null = null;
 
 function useVideos() {
-  const [list, setList] = useState<Video[] | null>(cache);
+  const uid = useSession().user?.uid ?? null;
+  const [list, setList] = useState<Video[] | null>(cache && cache.uid === uid ? cache.list : null);
   const [err, setErr] = useState<string | null>(null);
   const load = async () => {
     setErr(null);
     try {
-      cache = await api<Video[]>('GET', '/api/videos');
-      setList(cache);
+      const l = await api<Video[]>('GET', '/api/videos');
+      cache = { uid, list: l };
+      setList(l);
     } catch (e) {
       setErr(bm(e));
     }

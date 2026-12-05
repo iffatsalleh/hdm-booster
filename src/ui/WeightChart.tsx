@@ -73,7 +73,7 @@ export function WeightChart({ points, startKg }: { points: WeightPoint[]; startK
         </div>
         {change !== null ? (
           <div>
-            <p class="tiny muted">Sejak mula</p>
+            <p class="tiny muted">Sejak mula{startKg ? ` (${kg1(startKg)} kg)` : ''}</p>
             <p class="num" style="font-size:18px;font-weight:800;color:var(--navy)">
               <i class={`ph-bold ${change <= 0 ? 'ph-trend-down' : 'ph-trend-up'}`} aria-hidden="true"
                 style={`color:${change <= 0 ? 'var(--green)' : 'var(--muted)'}`} />{' '}
@@ -106,7 +106,7 @@ export function WeightChart({ points, startKg }: { points: WeightPoint[]; startK
           </svg>
           {h ? (
             <div role="status" style={`position:absolute;top:0;${h.x > W / 2 ? 'right' : 'left'}:${h.x > W / 2 ? ((W - h.x) / W) * 100 + 3 : (h.x / W) * 100 + 3}%;background:var(--navy);color:#fff;border-radius:8px;padding:4px 8px;font-size:12px;pointer-events:none;white-space:nowrap`}>
-              <b>{kg1(h.kg)} kg</b> · {formatDMY(h.date)}{hover === 0 && startKg ? ' (mula)' : ''}
+              <b>{kg1(h.kg)} kg</b> · {formatDMY(h.date)}{hover === 0 && startKg ? ' (berat permulaan)' : ''}
             </div>
           ) : null}
           <table class="sr-only">

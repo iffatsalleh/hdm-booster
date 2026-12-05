@@ -1,6 +1,7 @@
 // Progress photos: compressed on the phone before upload (a 4 MB camera photo becomes ~100-250 kB), and read
 // back as base64 JPEG through the API (private: the Worker only returns the owner's photos, or to admins).
 import { api } from './api';
+import { getSession } from '../state/session';
 
 export const PHOTO_MAX_EDGE = 1080;
 export const PHOTO_MAX_B64 = 450_000;
@@ -54,24 +55,35 @@ export async function compressPhoto(file: Blob): Promise<string> {
   }
 }
 
+// Cached photos belong to the signed-in account: a different account on the same phone starts empty.
 const cache = new Map<string, string>();
+let cacheOwner: string | null = null;
+function ownCache(): Map<string, string> {
+  const uid = getSession().user?.uid ?? null;
+  if (uid !== cacheOwner) {
+    cache.clear();
+    cacheOwner = uid;
+  }
+  return cache;
+}
 
 /** The member's own photo of a day, as a data URL (cached for this visit). */
 export async function myPhoto(date: string): Promise<string> {
-  const hit = cache.get(date);
+  const c = ownCache();
+  const hit = c.get(date);
   if (hit) return hit;
   const r = await api<{ jpeg_b64: string }>('GET', `/api/rekod/${date}/photo`);
   const url = toDataUrl(r.jpeg_b64);
-  cache.set(date, url);
+  ownCache().set(date, url);
   return url;
 }
 
 export async function uploadPhoto(date: string, b64: string): Promise<void> {
   await api('PUT', `/api/rekod/${date}/photo`, { jpeg_b64: b64 });
-  cache.set(date, toDataUrl(b64));
+  ownCache().set(date, toDataUrl(b64));
 }
 
 export async function deletePhoto(date: string): Promise<void> {
   await api('DELETE', `/api/rekod/${date}/photo`);
-  cache.delete(date);
+  ownCache().delete(date);
 }

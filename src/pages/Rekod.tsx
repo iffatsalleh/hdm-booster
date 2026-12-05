@@ -18,6 +18,8 @@ import { NumField, Seg } from '../ui/Form';
 import { Field } from '../ui/Field';
 import { toast } from '../ui/Toast';
 import { compressPhoto, deletePhoto, myPhoto, toDataUrl, uploadPhoto } from '../lib/photo';
+import { autoTdeeInput, calcTdee } from '../lib/tdee';
+import { mytYear } from '../lib/onboarding';
 
 const retryable = (e: unknown) =>
   !(e instanceof ApiError) || e.status === 0 || e.status >= 500 || e.reason === 'rangkaian' || e.reason === 'masa_tamat';
@@ -95,7 +97,6 @@ export function Rekod({ day, edit = false }: { day?: string; edit?: boolean }) {
   const [saving, setSaving] = useState(false);
   const [photo, setPhoto] = useState<PhotoEdit>({ kind: 'keep' });
   const [pending, setPending] = useState<Record<string, Payload>>(() => (uid ? readPending(uid) : {}));
-  const proteinTarget = Number(s.profile?.protein_target_g) || null;
 
   const logs = data?.logs ?? null;
   const byDate = useMemo(() => new Map((logs ?? []).map((l) => [l.log_date, l])), [logs]);
@@ -156,6 +157,17 @@ export function Rekod({ day, edit = false }: { day?: string; edit?: boolean }) {
 
   const set = <K extends keyof RekodForm>(k: K, v: RekodForm[K]) => setForm((f) => ({ ...f, [k]: v }));
 
+  // Calories and protein are not typed: they follow the TDEE calculator for the weight entered (target −20%).
+  const auto = (() => {
+    const w = Number(form.weight_kg.trim().replace(',', '.'));
+    if (!(w >= 20 && w <= 400)) return null;
+    const h = Number(form.height_cm) || Number(data?.height_cm) || null;
+    const { input } = autoTdeeInput(s.profile, { weightKg: w, heightCm: h }, mytYear());
+    if (!input) return null;
+    const r = calcTdee(input);
+    return { weight: w, kcal: r.deficits[1].kcal, protein: r.macros.proteinG };
+  })();
+
   /** Upload / remove the photo after the day's log; a failure here never undoes the saved log. */
   const savePhoto = async (d: string): Promise<boolean> => {
     if (photo.kind === 'keep') return true;
@@ -178,7 +190,8 @@ export function Rekod({ day, edit = false }: { day?: string; edit?: boolean }) {
 
   const save = async () => {
     if (!date) return;
-    const r = toPayload(form, { requireMeasures: needMeasures });
+    const f2: RekodForm = auto ? { ...form, kcal: String(auto.kcal), protein_g: String(auto.protein) } : form;
+    const r = toPayload(f2, { requireMeasures: needMeasures });
     const photoOnly = !r.ok && photo.kind === 'new' && toPayload(form).ok === false
       && Object.values(form).every((v) => v === '');
     if (!r.ok && !photoOnly) {
@@ -209,8 +222,7 @@ export function Rekod({ day, edit = false }: { day?: string; edit?: boolean }) {
         setPending(q);
       }
       await savePhoto(date);
-      const hit = proteinTarget && r.payload.protein_g !== null && r.payload.protein_g >= proteinTarget;
-      toast(`${date === today ? 'Rekod hari ini' : `Rekod ${formatDMY(date)}`} disimpan.${hit ? ' ✓ Sasaran protein dicapai!' : ''}`);
+      toast(`${date === today ? 'Rekod hari ini' : `Rekod ${formatDMY(date)}`} disimpan.`);
       close();
     } catch (e) {
       if (r.ok && retryable(e)) {
@@ -305,10 +317,24 @@ export function Rekod({ day, edit = false }: { day?: string; edit?: boolean }) {
           <p class="tiny muted" style="margin-top:4px">Isi apa yang ada sahaja.</p>
           <div style="margin-top:12px">
             <NumField id="rk-w" label="Berat" unit="kg" decimal placeholder="cth. 75.5" value={form.weight_kg} onInput={(v) => set('weight_kg', v)} />
-            <NumField id="rk-p" label="Protein" unit="g" placeholder={proteinTarget ? `sasaran ${proteinTarget}` : 'cth. 120'}
-              value={form.protein_g} onInput={(v) => set('protein_g', v)} />
-            <NumField id="rk-k" label={<>Kalori <span class="subtle">(opsyen)</span></>} unit="kcal" placeholder="cth. 1800"
-              value={form.kcal} onInput={(v) => set('kcal', v)} />
+            {auto ? (
+              <div class="field">
+                <label>Sasaran harian (automatik)</label>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+                  <div class="card" style="padding:10px;background:var(--page)">
+                    <span class="tiny muted">Kalori</span>
+                    <p><b class="num" style="font-size:20px">{auto.kcal.toLocaleString('en-MY')}</b> <span class="tiny muted">kcal</span></p>
+                  </div>
+                  <div class="card" style="padding:10px;background:var(--page)">
+                    <span class="tiny muted">Protein</span>
+                    <p><b class="num" style="font-size:20px">{auto.protein}</b> <span class="tiny muted">g</span></p>
+                  </div>
+                </div>
+                <p class="hint">Dikira automatik ikut berat {auto.weight} kg (kalkulator TDEE, −20%).</p>
+              </div>
+            ) : form.weight_kg.trim() ? (
+              <p class="hint" style="margin-top:-4px">Lengkapkan <a href="#/onboarding">data permulaan</a> (jantina, umur, tahap aktiviti) untuk kiraan kalori &amp; protein automatik.</p>
+            ) : null}
             <NumField id="rk-a" label="Air" unit="liter" decimal placeholder="cth. 2.5" value={form.water_l} onInput={(v) => set('water_l', v)} />
 
             <div class="field">
