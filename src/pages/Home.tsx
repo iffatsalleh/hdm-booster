@@ -4,7 +4,7 @@ import { Card, HealthNote } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { LockBadge } from '../ui/LockBadge';
 import { setting, useSession, type Batch } from '../state/session';
-import { countdownParts, ebookStats, firstName, heroMode, packageLabel, phaseIndex } from '../lib/home';
+import { countdownParts, ebookStats, firstName, heroMode, packageLabel, phaseFill, phaseIndex } from '../lib/home';
 import { formatDMY, todayMYT } from '../lib/dates';
 import { fillTemplate, waLink } from '../lib/wa';
 import { DEFAULT_SUPPORT_WA } from '../lib/config';
@@ -68,10 +68,10 @@ function TdeeToday({ logs }: { logs: DailyLog[] | null }) {
   const r = calcTdee(input);
   return (
     <a href="#/tdee" class="glass" style="display:block;padding:12px;margin:10px 0 4px;color:#fff;font-weight:400">
-      <p class="small">Keperluan TDEE anda hari ini ialah</p>
-      <p style="margin-top:2px"><span class="num" style="font-size:28px;color:var(--yellow)">{kcal(r.tdee)}</span> <b>kcal</b></p>
+      <p class="small">Sasaran kalori anda hari ini</p>
+      <p style="margin-top:2px"><span class="num" style="font-size:28px;color:var(--yellow)">{kcal(r.deficits[1].kcal)}</span> <b>kcal</b></p>
       <p class="tiny" style="margin-top:4px;color:var(--on-navy-m)">
-        Sasaran turun berat: <b style="color:#fff">{kcal(r.deficits[1].kcal)} kcal</b> · Protein <b style="color:#fff">{r.macros.proteinG} g</b>
+        Sasaran protein: <b style="color:#fff">{r.macros.proteinG} g</b>
       </p>
       <p class="tiny" style="margin-top:2px;color:var(--on-navy-m)">
         Dikira ikut berat {input.weightKg} kg{weightFrom === 'rekod' && latest.weightDate ? ` (${formatDMY(latest.weightDate)})` : ' (berat permulaan)'} ·
@@ -117,12 +117,18 @@ function Hero({ batch, name, children }: { batch: Batch | null; name: string; ch
       )}
       {batch?.phases?.length ? (
         <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:16px">
-          {batch.phases.map((p, i) => (
-            <div key={p.key}>
-              <div style={`height:6px;border-radius:999px;background:${i <= pi ? 'var(--blue)' : 'rgba(255,255,255,.14)'}`} />
-              <div class="months" style={`margin-top:6px${i <= pi ? '' : ';color:var(--on-navy-m)'}`}>{PHASE_LABEL[p.key] ?? p.key}</div>
-            </div>
-          ))}
+          {batch.phases.map((p, i) => {
+            const f = phaseFill(p, today);
+            return (
+              <div key={p.key}>
+                <div style="height:6px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden"
+                  role="progressbar" aria-label={PHASE_LABEL[p.key] ?? p.key} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(f * 100)}>
+                  <div style={`height:100%;width:${(f * 100).toFixed(1)}%;border-radius:999px;background:var(--blue);transition:width .6s`} />
+                </div>
+                <div class="months" style={`margin-top:6px${i <= pi ? '' : ';color:var(--on-navy-m)'}`}>{PHASE_LABEL[p.key] ?? p.key}</div>
+              </div>
+            );
+          })}
         </div>
       ) : null}
       {batch ? <p class="tiny" style="margin-top:8px">{formatDMY(batch.program_start)} – {formatDMY(batch.program_end)}</p> : null}

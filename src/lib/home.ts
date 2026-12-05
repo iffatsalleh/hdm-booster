@@ -62,6 +62,21 @@ export function phaseIndex(phases: BatchDates['phases'], today: string): number 
   return idx;
 }
 
+/**
+ * How much of a phase has passed on `today` (0..1): days elapsed including today over the phase's days
+ * (start..end inclusive). Before the start 0, after the end 1. Dates are YYYY-MM-DD (MYT).
+ */
+export function phaseFill(p: { start: string; end: string }, today: string): number {
+  const day = (iso: string) => Math.round(Date.parse(iso + 'T00:00:00Z') / 86_400_000);
+  const s = day(p.start);
+  const e = day(p.end);
+  const t = day(today);
+  if (!Number.isFinite(s) || !Number.isFinite(e) || e < s) return 0;
+  if (t < s) return 0;
+  if (t > e) return 1;
+  return (t - s + 1) / (e - s + 1);
+}
+
 export type HeroMode =
   | { mode: 'none' }
   | { mode: 'countdown'; c: ReturnType<typeof countdownParts> }

@@ -108,3 +108,20 @@ describe('heroMode (countdown -> Minggu X / Y switch)', () => {
     expect(heroMode(b, Date.parse('2026-12-17T00:00:00+08:00'))).toEqual({ mode: 'week', week: 2, total: 13 });
   });
 });
+
+import { phaseFill } from '../../src/lib/home';
+
+describe('phaseFill (bar fills day by day)', () => {
+  const rejab = { start: '2026-12-01', end: '2026-12-30' }; // 30 days
+  it('0 before, grows each day, full after the last day', () => {
+    expect(phaseFill(rejab, '2026-11-30')).toBe(0);
+    expect(phaseFill(rejab, '2026-12-01')).toBeCloseTo(1 / 30);
+    expect(phaseFill(rejab, '2026-12-05')).toBeCloseTo(5 / 30);
+    expect(phaseFill(rejab, '2026-12-30')).toBe(1);
+    expect(phaseFill(rejab, '2027-01-02')).toBe(1);
+  });
+  it('bad dates -> 0', () => {
+    expect(phaseFill({ start: 'x', end: '2026-12-30' }, '2026-12-05')).toBe(0);
+    expect(phaseFill({ start: '2026-12-30', end: '2026-12-01' }, '2026-12-05')).toBe(0);
+  });
+});
