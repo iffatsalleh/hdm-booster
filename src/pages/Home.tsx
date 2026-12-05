@@ -11,6 +11,7 @@ import { DEFAULT_SUPPORT_WA } from '../lib/config';
 import { api } from '../lib/api';
 import { weightSeries, type DailyLog } from '../lib/rekod';
 import { WeightChart } from '../ui/WeightChart';
+import { CERT_OPEN_DEFAULT, certOpenDate } from './Sijil';
 import { myPhoto } from '../lib/photo';
 import { autoTdeeInput, calcTdee, latestMeasures } from '../lib/tdee';
 import { mytYear } from '../lib/onboarding';
@@ -230,6 +231,13 @@ export function Home() {
           <span class="ic slate"><i class="ph-bold ph-lifebuoy" aria-hidden="true" /></span>
           <h3 style="font-size:16px;margin-top:10px">Bantuan</h3>
           <p class="small muted">Soalan lazim &amp; WhatsApp</p>
+        </Card>
+        <Card href="#/sijil">
+          <span class="ic orange"><i class="ph-bold ph-certificate" aria-hidden="true" /></span>
+          <h3 style="font-size:16px;margin-top:10px">Sijil</h3>
+          <p class="small muted">{todayMYT() >= certOpenDate(setting(s, 'sijil_buka', CERT_OPEN_DEFAULT))
+            ? 'Lihat & muat turun sijil anda'
+            : `Dibuka ${formatDMY(certOpenDate(setting(s, 'sijil_buka', CERT_OPEN_DEFAULT)))}`}</p>
         </Card>
       </div>
 

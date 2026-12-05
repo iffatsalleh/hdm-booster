@@ -12,6 +12,7 @@ import { Help } from './pages/Help';
 import { Rekod } from './pages/Rekod';
 import { RankingPage } from './pages/Ranking';
 import { VideoPlay, Videos } from './pages/Videos';
+import { Sijil } from './pages/Sijil';
 import { NotFound, Placeholder } from './pages/Placeholder';
 import { Onboarding } from './pages/Onboarding';
 import { Tdee } from './pages/Tdee';
@@ -55,6 +56,7 @@ function Page({ route }: { route: Route }) {
     case 'lupa': return <Forgot />;
     case 'home': return <Home />;
     case 'bantuan': return <Help />;
+    case 'sijil': return <Sijil />;
     case 'video': return <Videos />;
     case 'video_play': return <VideoPlay key={route.params.id} id={route.params.id} />;
     case 'rekod': return <Rekod day={route.query?.d} edit={route.query?.edit === '1'} />;
