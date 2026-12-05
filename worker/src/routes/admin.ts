@@ -11,7 +11,7 @@ import { BCL_MAP, CONTENT_TABLES, CrudInputError, crud, type TableSpec } from '.
 
 /** Paths (relative to /api/admin) a coach may GET. Kept here, enforced by the prefix gate in app.ts. */
 export const COACH_ROUTES: RegExp[] = [/^\/api\/admin\/summary$/, /^\/api\/admin\/participants$/, /^\/api\/admin\/participants\/[^/]+$/,
-  /^\/api\/admin\/participants\/[^/]+\/photos(?:\/[^/]+)?$/];
+  /^\/api\/admin\/participants\/[^/]+\/photos(?:\/[^/]+)?$/, /^\/api\/admin\/winners$/];
 
 const PW_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'; // no 0 O o 1 I i l
 /** Random temporary password from the Web Crypto RNG (rejection sampling: no modulo bias). */
@@ -72,6 +72,10 @@ export function adminRoutes(deps: Deps) {
       const d = await deps.hive.json('select admin_participant($1, $2) as r', [actor(c), c.req.param('uid')]);
       return d ? ok(c, d) : fail(c, 404, 'pengguna_tidak_wujud');
     }));
+
+  // Prize board: every member's start -> latest weight (superadmin and coach, read-only).
+  r.get('/winners', async (c) =>
+    run(c, async () => ok(c, (await deps.hive.json('select admin_weight_board($1) as r', [actor(c)])) ?? [])));
 
   // Progress photos of a participant (superadmin and coach, read-only): the dates, then one photo at a time.
   r.get('/participants/:uid/photos', async (c) =>

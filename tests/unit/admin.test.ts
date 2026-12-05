@@ -10,13 +10,13 @@ const SA = ['superadmin'];
 const COACH = ['coach'];
 
 describe('admin permission matrix', () => {
-  it('coach sees only Ringkasan and Peserta', () => {
-    expect(visibleSections(COACH).map((s) => s.key)).toEqual(['ringkasan', 'peserta']);
-    for (const s of SECTIONS) expect(canView(s.key, COACH)).toBe(s.key === 'ringkasan' || s.key === 'peserta');
+  it('coach sees only Ringkasan, Peserta and Pemenang', () => {
+    expect(visibleSections(COACH).map((s) => s.key)).toEqual(['ringkasan', 'peserta', 'pemenang']);
+    for (const s of SECTIONS) expect(canView(s.key, COACH)).toBe(['ringkasan', 'peserta', 'pemenang'].includes(s.key));
   });
   it('superadmin sees every section', () => {
     expect(visibleSections(SA).map((s) => s.key)).toEqual(
-      ['ringkasan', 'pembelian', 'kod', 'peserta', 'bcl', 'kandungan', 'export', 'audit']);
+      ['ringkasan', 'pembelian', 'kod', 'peserta', 'pemenang', 'bcl', 'kandungan', 'export', 'audit']);
     expect(SECTIONS.every((s) => canView(s.key, SA))).toBe(true);
   });
   it('a superadmin who is also coach is still superadmin', () => {

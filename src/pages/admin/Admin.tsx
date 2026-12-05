@@ -9,6 +9,7 @@ import { AdminHome } from './AdminHome';
 import { Purchases } from './Purchases';
 import { Codes } from './Codes';
 import { Participants } from './Participants';
+import { Winners } from './Winners';
 import { BclMap } from './BclMap';
 import { Content } from './Content';
 import { Exports } from './Exports';
@@ -34,6 +35,7 @@ export function Admin({ route }: { route: Route }) {
     case 'pembelian': return <Purchases query={route.query} />;
     case 'kod': return <Codes />;
     case 'peserta': return <Participants uid={uid} />;
+    case 'pemenang': return <Winners />;
     case 'bcl': return <BclMap />;
     case 'kandungan': return <Content />;
     case 'export': return <Exports />;
