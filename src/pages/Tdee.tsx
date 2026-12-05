@@ -179,6 +179,8 @@ function Calculator() {
               <span style="--c:var(--blue)">Protein {r.macros.proteinG} g</span>
               <span style="--c:var(--orange)">Lemak {r.macros.fatG} g</span>
               <span style="--c:var(--green)">Karbohidrat {r.macros.carbG} g</span>
+              <span style="--c:var(--blue-l)">Air {r.waterL} L</span>
+              <span style="--c:var(--subtle)">Fiber {r.fiberG} g</span>
             </div>
           </section>
 

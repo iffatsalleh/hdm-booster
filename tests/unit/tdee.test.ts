@@ -42,3 +42,13 @@ describe('auto TDEE from Rekod', () => {
     expect(b).toBeLessThan(a);
   });
 });
+
+describe('water and fiber targets', () => {
+  it('water 35 ml/kg, fiber 14 g per 1,000 kcal (min 25 g)', () => {
+    const r = calcTdee({ sex: 'L', age: 36, heightCm: 170, weightKg: 80, activity: 2 });
+    expect(r.waterL).toBe(2.8);
+    expect(r.fiberG).toBe(Math.max(25, Math.round((r.deficits[1].kcal / 1000) * 14)));
+    const small = calcTdee({ sex: 'P', age: 60, heightCm: 150, weightKg: 45, activity: 1 });
+    expect(small.fiberG).toBeGreaterThanOrEqual(25);
+  });
+});

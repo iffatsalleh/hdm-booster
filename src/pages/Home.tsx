@@ -109,9 +109,15 @@ function TdeeToday({ logs }: { logs: DailyLog[] | null }) {
     <a href="#/tdee" class="glass" style="display:block;padding:12px;margin:10px 0 4px;color:#fff;font-weight:400">
       <p class="small">Sasaran kalori anda hari ini</p>
       <p style="margin-top:2px"><span class="num" style="font-size:28px;color:var(--yellow)">{kcal(r.deficits[1].kcal)}</span> <b>kcal</b></p>
-      <p class="tiny" style="margin-top:4px;color:var(--on-navy-m)">
-        Sasaran protein: <b style="color:#fff">{r.macros.proteinG} g</b>
-      </p>
+      <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:8px" role="list" aria-label="Sasaran harian">
+        {([['Karbo', r.macros.carbG, 'g'], ['Protein', r.macros.proteinG, 'g'], ['Lemak', r.macros.fatG, 'g'],
+          ['Air', r.waterL, 'L'], ['Fiber', r.fiberG, 'g']] as [string, number, string][]).map(([k, v, u]) => (
+          <div key={k} role="listitem" style="background:rgba(255,255,255,.08);border-radius:10px;padding:6px 4px;text-align:center;min-width:0">
+            <span class="tiny" style="display:block;color:var(--on-navy-m)">{k}</span>
+            <b class="num" style="font-size:15px;color:#fff">{v}</b><span class="tiny" style="color:var(--on-navy-m)"> {u}</span>
+          </div>
+        ))}
+      </div>
       <p class="tiny" style="margin-top:2px;color:var(--on-navy-m)">
         Dikira ikut berat {input.weightKg} kg{weightFrom === 'rekod' && latest.weightDate ? ` (${formatDMY(latest.weightDate)})` : ' (berat permulaan)'} ·
         Butiran <i class="ph-bold ph-caret-right" aria-hidden="true" />

@@ -20,10 +20,15 @@ export function calcTdee(i: TdeeInput) {
   const proteinG = Math.round(1.8 * i.weightKg);
   const fatG = Math.round((0.25 * target) / 9);
   const carbG = Math.round((target - proteinG * 4 - fatG * 9) / 4);
+  // water: 35 ml per kg body weight; fiber: 14 g per 1,000 kcal eaten (at least 25 g)
+  const waterL = Math.round(i.weightKg * 0.035 * 10) / 10;
+  const fiberG = Math.max(25, Math.round((target / 1000) * 14));
   return {
     bmr,
     tdee,
     deficits,
+    waterL,
+    fiberG,
     proteinG: { min: Math.round(1.6 * i.weightKg), max: Math.round(2.0 * i.weightKg) },
     macros: { proteinG, fatG, carbG },
   };
