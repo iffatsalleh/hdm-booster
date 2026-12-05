@@ -18,6 +18,9 @@ const INTERNAL_BODY_LIMIT = 256 * 1024;
 /** Admin cover upload (a small JPEG of page 1, base64). */
 const COVER_BODY_LIMIT = 160 * 1024;
 const COVER_UPLOAD_RE = /^\/api\/admin\/ebooks\/[^/]+\/cover$/;
+/** Progress photo upload (JPEG compressed on the phone, base64). */
+const PHOTO_BODY_LIMIT = 640 * 1024;
+const PHOTO_UPLOAD_RE = /^\/api\/rekod\/[^/]+\/photo$/;
 
 export function createApp(deps: Deps) {
   const app = new Hono<AppEnv>();
@@ -55,7 +58,12 @@ export function createApp(deps: Deps) {
   const tooLarge = (c: Parameters<typeof fail>[0]) => fail(c, 413, 'terlalu_besar');
   const apiLimit = bodyLimit({ maxSize: API_BODY_LIMIT, onError: tooLarge });
   const coverLimit = bodyLimit({ maxSize: COVER_BODY_LIMIT, onError: tooLarge });
-  app.use('/api/*', (c, next) => (COVER_UPLOAD_RE.test(c.req.path) ? coverLimit(c, next) : apiLimit(c, next)));
+  const photoLimit = bodyLimit({ maxSize: PHOTO_BODY_LIMIT, onError: tooLarge });
+  app.use('/api/*', (c, next) => {
+    if (COVER_UPLOAD_RE.test(c.req.path)) return coverLimit(c, next);
+    if (PHOTO_UPLOAD_RE.test(c.req.path)) return photoLimit(c, next);
+    return apiLimit(c, next);
+  });
   app.use('/internal/*', bodyLimit({ maxSize: INTERNAL_BODY_LIMIT, onError: tooLarge }));
 
   // Admin boundary: EVERY /api/admin/* path (existing or not) needs a profile with the superadmin role,

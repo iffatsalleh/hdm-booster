@@ -17,6 +17,7 @@ import { Button } from '../ui/Button';
 import { NumField, Seg } from '../ui/Form';
 import { Field } from '../ui/Field';
 import { toast } from '../ui/Toast';
+import { compressPhoto, deletePhoto, myPhoto, toDataUrl, uploadPhoto } from '../lib/photo';
 
 const retryable = (e: unknown) =>
   !(e instanceof ApiError) || e.status === 0 || e.status >= 500 || e.reason === 'rangkaian' || e.reason === 'masa_tamat';
@@ -25,7 +26,57 @@ const sendLog = (date: string, p: Payload) => api<{ log: DailyLog }>('PUT', `/ap
 
 const fmt = (n: number | null | undefined, unit: string) => (n === null || n === undefined ? null : `${n} ${unit}`);
 
-type RekodData = { logs: DailyLog[]; needs_measurements: boolean; start_weight_kg: number | null; height_cm: number | null };
+type RekodData = {
+  logs: DailyLog[]; needs_measurements: boolean; photo_dates?: string[]; start_weight_kg: number | null; height_cm: number | null;
+};
+
+/** Photo change in the form: keep what is saved, a new compressed JPEG, or remove it. */
+type PhotoEdit = { kind: 'keep' } | { kind: 'new'; b64: string } | { kind: 'remove' };
+
+/** Shows the day's saved photo (loaded on demand) or the new one picked; pick / change / remove. */
+function PhotoField({ date, saved, edit, onChange }: { date: string; saved: boolean; edit?: PhotoEdit; onChange?: (e: PhotoEdit) => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const shown = edit?.kind === 'new' ? toDataUrl(edit.b64) : edit?.kind === 'remove' ? null : url;
+  useEffect(() => {
+    let live = true;
+    setUrl(null);
+    if (saved) myPhoto(date).then((u) => live && setUrl(u)).catch(() => live && setMsg('Gambar tidak dapat dimuatkan.'));
+    return () => { live = false; };
+  }, [date, saved]);
+  const pick = async (f: File | undefined) => {
+    if (!f || !onChange) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      onChange({ kind: 'new', b64: await compressPhoto(f) });
+    } catch (e) {
+      setMsg(e instanceof Error && e.message ? e.message : 'Gambar tidak dapat dibaca.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div>
+      {shown ? (
+        <img src={shown} alt={`Gambar progress ${formatDMY(date)}`} style="display:block;width:100%;max-width:360px;border-radius:12px;margin:8px auto 0" />
+      ) : saved && edit?.kind !== 'remove' && !msg ? <p class="tiny muted" style="margin-top:8px">Memuatkan gambar…</p> : null}
+      {msg ? <p class="tiny" style="margin-top:8px;color:var(--red-d)">{msg}</p> : null}
+      {onChange ? (
+        <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap">
+          <label class="btn sm outline" style="cursor:pointer">
+            <i class={busy ? 'ph-bold ph-spinner spin' : 'ph-bold ph-camera'} aria-hidden="true" />
+            {busy ? 'Memampatkan…' : shown ? 'Tukar gambar' : 'Upload gambar'}
+            <input type="file" accept="image/*" class="sr-only" disabled={busy}
+              onChange={(e) => { const f = (e.currentTarget as HTMLInputElement).files?.[0]; (e.currentTarget as HTMLInputElement).value = ''; void pick(f); }} />
+          </label>
+          {shown ? <button type="button" class="btn sm ghost" onClick={() => onChange(saved ? { kind: 'remove' } : { kind: 'keep' })}>Buang</button> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 const WEEKDAYS = ['I', 'S', 'R', 'K', 'J', 'S', 'A'];
 
@@ -42,14 +93,16 @@ export function Rekod({ day, edit = false }: { day?: string; edit?: boolean }) {
   const [form, setForm] = useState<RekodForm>(emptyForm());
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [photo, setPhoto] = useState<PhotoEdit>({ kind: 'keep' });
   const [pending, setPending] = useState<Record<string, Payload>>(() => (uid ? readPending(uid) : {}));
   const proteinTarget = Number(s.profile?.protein_target_g) || null;
 
   const logs = data?.logs ?? null;
   const byDate = useMemo(() => new Map((logs ?? []).map((l) => [l.log_date, l])), [logs]);
+  const photoDays = useMemo(() => new Set(data?.photo_dates ?? []), [data]);
   // the day in the URL, when it is one the participant may open (fillable, or already filled)
   const date = day && /^\d{4}-\d{2}-\d{2}$/.test(day) && (canEdit(day, today) || byDate.has(day)) ? day : null;
-  const filled = !!date && (!!pending[date] || byDate.has(date));
+  const filled = !!date && (!!pending[date] || byDate.has(date) || photoDays.has(date));
   const editing = !!date && canEdit(date, today) && (edit || !filled);
   const needMeasures = !!data?.needs_measurements;
 
@@ -59,7 +112,7 @@ export function Rekod({ day, edit = false }: { day?: string; edit?: boolean }) {
       setData(await api<RekodData>('GET', '/api/rekod'));
     } catch (e) {
       setLoadErr(bm(e));
-      setData((cur) => cur ?? { logs: [], needs_measurements: false, start_weight_kg: null, height_cm: null });
+      setData((cur) => cur ?? { logs: [], needs_measurements: false, photo_dates: [], start_weight_kg: null, height_cm: null });
     }
   };
 
@@ -97,24 +150,55 @@ export function Rekod({ day, edit = false }: { day?: string; edit?: boolean }) {
     if (!f.height_cm && data?.height_cm) f.height_cm = String(Number(data.height_cm));
     setForm(f);
     setErr(null);
+    setPhoto({ kind: 'keep' });
   }, [date, editing, !!data]);
   useEffect(() => window.scrollTo({ top: 0 }), [date, editing]);
 
   const set = <K extends keyof RekodForm>(k: K, v: RekodForm[K]) => setForm((f) => ({ ...f, [k]: v }));
 
+  /** Upload / remove the photo after the day's log; a failure here never undoes the saved log. */
+  const savePhoto = async (d: string): Promise<boolean> => {
+    if (photo.kind === 'keep') return true;
+    try {
+      if (photo.kind === 'new') await uploadPhoto(d, photo.b64);
+      else await deletePhoto(d);
+      setData((cur) => {
+        if (!cur) return cur;
+        const set = new Set(cur.photo_dates ?? []);
+        if (photo.kind === 'new') set.add(d);
+        else set.delete(d);
+        return { ...cur, photo_dates: [...set].sort() };
+      });
+      return true;
+    } catch (e) {
+      toast(`Gambar tidak dapat disimpan: ${bm(e)}`, 'red', 7000);
+      return false;
+    }
+  };
+
   const save = async () => {
     if (!date) return;
     const r = toPayload(form, { requireMeasures: needMeasures });
-    if (!r.ok) {
+    const photoOnly = !r.ok && photo.kind === 'new' && toPayload(form).ok === false
+      && Object.values(form).every((v) => v === '');
+    if (!r.ok && !photoOnly) {
       setErr(r.error);
       return;
     }
     setErr(null);
     setSaving(true);
     try {
+      if (photoOnly) {
+        if (await savePhoto(date)) {
+          toast(`Gambar ${formatDMY(date)} disimpan.`);
+          close();
+        }
+        return;
+      }
+      if (!r.ok) return;
       const res = await sendLog(date, r.payload);
       setData((cur) => {
-        const base = cur ?? { logs: [], needs_measurements: false, start_weight_kg: null, height_cm: null };
+        const base = cur ?? { logs: [], needs_measurements: false, photo_dates: [], start_weight_kg: null, height_cm: null };
         const next = [res.log, ...base.logs.filter((l) => l.log_date !== date)].sort((a, b) => (a.log_date < b.log_date ? 1 : -1));
         return { ...base, logs: next, needs_measurements: base.needs_measurements && MEASURES.some(([k]) => res.log[k] == null) };
       });
@@ -124,15 +208,16 @@ export function Rekod({ day, edit = false }: { day?: string; edit?: boolean }) {
         writePending(uid, q);
         setPending(q);
       }
+      await savePhoto(date);
       const hit = proteinTarget && r.payload.protein_g !== null && r.payload.protein_g >= proteinTarget;
       toast(`${date === today ? 'Rekod hari ini' : `Rekod ${formatDMY(date)}`} disimpan.${hit ? ' ✓ Sasaran protein dicapai!' : ''}`);
       close();
     } catch (e) {
-      if (retryable(e)) {
+      if (r.ok && retryable(e)) {
         const q = { ...readPending(uid), [date]: r.payload };
         writePending(uid, q);
         setPending(q);
-        toast('Tiada sambungan. Rekod disimpan dalam telefon dan akan dihantar automatik.', 'yellow', 6000);
+        toast(`Tiada sambungan. Rekod disimpan dalam telefon dan akan dihantar automatik.${photo.kind === 'new' ? ' Gambar perlu diupload semula bila ada sambungan.' : ''}`, 'yellow', 7000);
         close();
       } else {
         setErr(bm(e));
@@ -165,6 +250,7 @@ export function Rekod({ day, edit = false }: { day?: string; edit?: boolean }) {
             <h2 style="font-size:16px"><i class="ph-fill ph-check-circle" style="color:var(--green, #16a34a)" aria-hidden="true" /> Rekod diisi</h2>
             {q ? <span class="badge yellow">Belum dihantar</span> : <span class="badge green">Disimpan</span>}
           </div>
+          {photoDays.has(date) ? <PhotoField date={date} saved /> : null}
           <dl style="margin-top:10px">
             {rows.filter(([, v]) => v).map(([k, v]) => (
               <div key={k} class="li" style="padding:8px 0"><dt class="small muted">{k}</dt><dd class="small" style="font-weight:700;text-align:right;overflow-wrap:anywhere">{v}</dd></div>
@@ -206,6 +292,12 @@ export function Rekod({ day, edit = false }: { day?: string; edit?: boolean }) {
                 unit="cm" decimal value={form[k]} onInput={(v) => set(k, v)} />
             ))}
           </div>
+        </Card>
+
+        <Card style="margin-top:12px">
+          <h2 style="font-size:16px">Gambar progress <span class="subtle" style="font-weight:600;font-size:13px">(pilihan)</span></h2>
+          <p class="tiny muted" style="margin-top:4px">Ambil gambar badan di tempat & gaya yang sama setiap kali. Gambar dimampatkan automatik dan hanya anda serta coach boleh lihat.</p>
+          <PhotoField date={date} saved={photoDays.has(date)} edit={photo} onChange={setPhoto} />
         </Card>
 
         <Card style="margin-top:12px">
@@ -306,7 +398,7 @@ export function Rekod({ day, edit = false }: { day?: string; edit?: boolean }) {
                         aria-label={`${formatDMY(d)}${text ? `, ${text === '✓' ? 'ada rekod' : `${text} kg`}` : ''}${q ? ', belum dihantar' : ''}`}
                         onClick={() => (editable || l ? open(d) : undefined)}
                         style={`width:100%;min-height:48px;border-radius:10px;border:${border};background:${bg};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:2px;cursor:${editable || l ? 'pointer' : 'default'};color:${editable || l ? 'inherit' : '#cbd5e1'}`}>
-                        <span class="tiny" style="font-weight:700">{Number(d.slice(8))}</span>
+                        <span class="tiny" style="font-weight:700">{Number(d.slice(8))}{photoDays.has(d) ? <i class="ph-fill ph-camera" aria-hidden="true" style="font-size:9px;margin-left:2px;color:var(--blue)" /> : null}</span>
                         {text ? <span class="num" style="font-size:10px;font-weight:700;line-height:1">{text}</span> : null}
                       </button>
                     </td>

@@ -77,7 +77,7 @@ export function WeightChart({ points, startKg }: { points: WeightPoint[]; startK
             <p class="num" style="font-size:18px;font-weight:800;color:var(--navy)">
               <i class={`ph-bold ${change <= 0 ? 'ph-trend-down' : 'ph-trend-up'}`} aria-hidden="true"
                 style={`color:${change <= 0 ? 'var(--green)' : 'var(--muted)'}`} />{' '}
-              {change <= 0 ? '−' : '+'}{kg1(Math.abs(change))} kg
+              {Math.abs(change) < 0.05 ? '' : change < 0 ? '−' : '+'}{kg1(Math.abs(change))} kg
             </p>
           </div>
         ) : null}

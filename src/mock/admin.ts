@@ -425,6 +425,14 @@ export function adminMock<T>(method: string, fullPath: string, body: unknown, me
     return out(st.audit.slice(0, n));
   }
 
+  const phm = /^\/api\/admin\/participants\/([^/]+)\/photos(?:\/(\d{4}-\d{2}-\d{2}))?$/.exec(path);
+  if (method === 'GET' && phm) {
+    let all: Record<string, string> = {};
+    try { all = JSON.parse(localStorage.getItem(`hdm_mock_photos_${decodeURIComponent(phm[1])}`) ?? '{}'); } catch { all = {}; }
+    if (!phm[2]) return out(Object.keys(all).sort());
+    return all[phm[2]] ? out({ log_date: phm[2], jpeg_b64: all[phm[2]] }) : NOT_FOUND();
+  }
+
   // ---------------- CRUD: bcl-map + content tables ----------------
   const crud = /^\/api\/admin\/(?:(bcl-map)|content\/([a-z_]+))(?:\/([^/]+))?$/.exec(path);
   if (crud) {

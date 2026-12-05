@@ -1,6 +1,6 @@
 // #/admin/peserta (+ /:uid detail drawer) — coach + superadmin may read; only superadmin sees grant / revoke /
 // reset password. The temporary password is shown once (component state only, never stored).
-import { useState } from 'preact/hooks';
+import { useEffect, useState } from 'preact/hooks';
 import { buildQuery, canMutate, dateMYT, dateTimeMYT, listTotal } from '../../lib/admin';
 import { birthYearToAge } from '../../lib/onboarding';
 import { initials, packageLabel } from '../../lib/home';
@@ -144,6 +144,8 @@ function ParticipantDrawer(p: { uid: string; readOnly: boolean; onChanged: () =>
         <dt>Daftar</dt><dd>{dateTimeMYT(pr.created_at as string)}</dd>
       </dl>
 
+      <PhotoGallery uid={p.uid} />
+
       <h3 class="dh">Hak akses ({entitlements.length})</h3>
       <div class="chips">{entitlements.length ? entitlements.map((k) => <span key={k} class="chip">{itemName(k)}</span>) : <span class="small muted">Tiada</span>}</div>
 
@@ -193,5 +195,57 @@ function ParticipantDrawer(p: { uid: string; readOnly: boolean; onChanged: () =>
         ) : null}
       </div>
     </aside>
+  );
+}
+
+/** Progress photos of one participant (coach and superadmin): newest first, opened one at a time. */
+function PhotoGallery({ uid }: { uid: string }) {
+  const dates = useLoad(() => adminApi<string[]>('GET', `/api/admin/participants/${encodeURIComponent(uid)}/photos`), [uid]);
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  const [open, setOpen] = useState<string | null>(null);
+  const list = [...(dates.data ?? [])].reverse();
+  const load = async (dt: string) => {
+    if (urls[dt]) return;
+    try {
+      const r = await adminApi<{ jpeg_b64: string }>('GET', `/api/admin/participants/${encodeURIComponent(uid)}/photos/${dt}`);
+      setUrls((o) => ({ ...o, [dt]: `data:image/jpeg;base64,${r.jpeg_b64}` }));
+    } catch {
+      /* shown as not loaded */
+    }
+  };
+  // first and latest load straight away; the rest when tapped
+  useEffect(() => {
+    const all = dates.data ?? [];
+    if (all.length) {
+      void load(all[0]);
+      void load(all[all.length - 1]);
+    }
+  }, [dates.data]);
+  return (
+    <>
+      <h3 class="dh">Gambar progress ({list.length})</h3>
+      {dates.error ? <ErrorBox text={dates.error} retry={() => void dates.reload()} /> : null}
+      {dates.data && !list.length ? <p class="small muted">Belum ada gambar.</p> : null}
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px">
+        {list.map((dt) => (
+          <button key={dt} type="button" onClick={() => { void load(dt); setOpen(dt); }}
+            style="border:1px solid var(--line);border-radius:10px;padding:0;background:var(--page);cursor:pointer;overflow:hidden;text-align:center">
+            <div style="aspect-ratio:3/4;display:grid;place-items:center">
+              {urls[dt] ? <img src={urls[dt]} alt={`Gambar ${dateMYT(dt)}`} style="width:100%;height:100%;object-fit:cover" />
+                : <i class="ph-bold ph-image" aria-hidden="true" style="font-size:22px;color:var(--subtle)" />}
+            </div>
+            <span class="tiny" style="display:block;padding:4px 0">{dateMYT(dt)}</span>
+          </button>
+        ))}
+      </div>
+      {open ? (
+        <div role="dialog" aria-modal="true" aria-label={`Gambar ${dateMYT(open)}`} onClick={() => setOpen(null)}
+          style="position:fixed;inset:0;z-index:60;background:rgba(2,6,23,.85);display:grid;place-items:center;padding:16px">
+          {urls[open] ? <img src={urls[open]} alt="" style="max-width:min(92vw,640px);max-height:86vh;border-radius:12px" />
+            : <p class="small" style="color:#fff">Memuatkan…</p>}
+          <p class="small" style="color:#fff;margin-top:8px">{dateMYT(open)} · tekan untuk tutup</p>
+        </div>
+      ) : null}
+    </>
   );
 }

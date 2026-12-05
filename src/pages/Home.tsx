@@ -11,6 +11,7 @@ import { DEFAULT_SUPPORT_WA } from '../lib/config';
 import { api } from '../lib/api';
 import { weightSeries, type DailyLog } from '../lib/rekod';
 import { WeightChart } from '../ui/WeightChart';
+import { myPhoto } from '../lib/photo';
 import { autoTdeeInput, calcTdee, latestMeasures } from '../lib/tdee';
 import { mytYear } from '../lib/onboarding';
 import type { ComponentChildren } from 'preact';
@@ -50,6 +51,44 @@ function Countdown({ c }: { c: ReturnType<typeof countdownParts> }) {
   );
 }
 
+/** Before vs now: the member's first and latest progress photos, side by side. */
+function PhotoCompare({ dates }: { dates: string[] }) {
+  const first = dates[0] ?? null;
+  const last = dates.length > 1 ? dates[dates.length - 1] : null;
+  const [urls, setUrls] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let live = true;
+    for (const dt of [first, last]) {
+      if (dt) myPhoto(dt).then((u) => live && setUrls((o) => ({ ...o, [dt]: u }))).catch(() => undefined);
+    }
+    return () => { live = false; };
+  }, [first, last]);
+  const slot = (label: string, dt: string | null, empty: string) => (
+    <figure style="margin:0;min-width:0">
+      <div style="aspect-ratio:3/4;border-radius:12px;overflow:hidden;background:var(--page);display:grid;place-items:center">
+        {dt && urls[dt] ? <img src={urls[dt]} alt={`${label} ${formatDMY(dt)}`} style="width:100%;height:100%;object-fit:cover" />
+          : <p class="tiny muted" style="text-align:center;padding:8px">{dt ? 'Memuatkan…' : empty}</p>}
+      </div>
+      <figcaption class="tiny" style="margin-top:6px;text-align:center"><b>{label}</b>{dt ? <span class="muted"> · {formatDMY(dt)}</span> : null}</figcaption>
+    </figure>
+  );
+  return (
+    <section class="card" style="margin-top:12px" aria-labelledby="pc-title">
+      <div class="row" style="justify-content:space-between;align-items:flex-start;gap:10px">
+        <div>
+          <h2 id="pc-title" style="font-size:16px">Sebelum &amp; terkini</h2>
+          <p class="tiny muted">Lihat perubahan badan anda</p>
+        </div>
+        <a class="btn sm outline" href="#/rekod"><i class="ph-bold ph-camera" aria-hidden="true" /> Gambar</a>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
+        {slot('Sebelum', first, 'Upload gambar pertama anda di Rekod')}
+        {slot('Terkini', last, first ? 'Upload gambar baharu di Rekod untuk bandingkan' : 'Gambar terkini akan muncul di sini')}
+      </div>
+    </section>
+  );
+}
+
 const kcal = (n: number) => Math.round(n).toLocaleString('en-MY');
 
 /** "Keperluan TDEE anda hari ini" line in the hero, from the latest Rekod weight (or the onboarding weight). */
@@ -83,12 +122,13 @@ function TdeeToday({ logs }: { logs: DailyLog[] | null }) {
 
 /** Weight chart data from GET /api/rekod (logs + onboarding start weight). Quiet on failure: the card says why. */
 function useWeights() {
-  const [d, setD] = useState<{ logs: DailyLog[]; start: number | null } | null>(null);
+  const [d, setD] = useState<{ logs: DailyLog[]; start: number | null; photos: string[] } | null>(null);
   useEffect(() => {
     let live = true;
-    api<{ logs: DailyLog[]; start_weight_kg: number | null }>('GET', '/api/rekod')
-      .then((r) => live && setD({ logs: r.logs ?? [], start: r.start_weight_kg != null ? Number(r.start_weight_kg) : null }))
-      .catch(() => live && setD({ logs: [], start: null }));
+    api<{ logs: DailyLog[]; start_weight_kg: number | null; photo_dates?: string[] }>('GET', '/api/rekod')
+      .then((r) => live && setD({ logs: r.logs ?? [], start: r.start_weight_kg != null ? Number(r.start_weight_kg) : null,
+        photos: r.photo_dates ?? [] }))
+      .catch(() => live && setD({ logs: [], start: null, photos: [] }));
     return () => { live = false; };
   }, []);
   return d;
@@ -157,6 +197,7 @@ export function Home() {
       </Hero>
       <div style="height:12px" />
       {w ? <WeightChart points={weightSeries(w.logs, start)} startKg={start} /> : <section class="card"><p class="small muted">Memuatkan graf berat…</p></section>}
+      {w ? <PhotoCompare dates={w.photos} /> : null}
 
       <div class="section-title">
         <h2>Pakej anda</h2>

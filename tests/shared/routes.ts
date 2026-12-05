@@ -19,6 +19,9 @@ export const ROUTES: Route[] = [
   { method: 'PUT', path: (e) => `/api/ebook/${e}/progress`, body: { last_page: 7, finished: false } },
   { method: 'GET', path: () => '/api/rekod' },
   { method: 'GET', path: () => '/api/ranking' },
+  { method: 'PUT', path: (e) => `/api/rekod/${e}/photo`, body: { jpeg_b64: '/9j/x' } },
+  { method: 'DELETE', path: (e) => `/api/rekod/${e}/photo` },
+  { method: 'GET', path: (e) => `/api/rekod/${e}/photo` },
   { method: 'PUT', path: (e) => `/api/rekod/${e}`, body: { weight_kg: 80 } },
 ];
 export const label = (r: Route) => `${r.method} ${r.path(':id')}`;
@@ -30,6 +33,8 @@ export const ADMIN_ROUTE_LIST: AdminRoute[] = [
   { method: 'GET', pattern: '/api/admin/summary', coach: true },
   { method: 'GET', pattern: '/api/admin/participants', coach: true },
   { method: 'GET', pattern: '/api/admin/participants/:uid', coach: true },
+  { method: 'GET', pattern: '/api/admin/participants/:uid/photos', coach: true },
+  { method: 'GET', pattern: '/api/admin/participants/:uid/photos/:date', coach: true },
   { method: 'POST', pattern: '/api/admin/participants/:uid/grant' },
   { method: 'POST', pattern: '/api/admin/participants/:uid/reset-password' },
   { method: 'POST', pattern: '/api/admin/grants/:id/revoke' },
@@ -85,7 +90,8 @@ export const PLACEHOLDER_ID = '00000000-0000-0000-0000-000000000000';
 
 /** A concrete path for a Hono pattern. */
 export const concrete = (pattern: string, uid: string) =>
-  pattern.replace(':uid', uid).replace(':orderRef', 'test_order_x').replace(':id', PLACEHOLDER_ID).replace(':table', 'items');
+  pattern.replace(':uid', uid).replace(':orderRef', 'test_order_x').replace(':id', PLACEHOLDER_ID).replace(':table', 'items')
+    .replace(':date', '2026-12-05');
 
 /** Registered routes under a prefix as "METHOD /pattern", sorted, without Hono's ALL middleware entries. */
 export function routeKeys(app: { routes: { method: string; path: string }[] }, prefix: string): string[] {

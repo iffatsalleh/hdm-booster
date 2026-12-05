@@ -139,6 +139,24 @@ export async function mockApi<T>(method: string, path: string, body?: unknown): 
   const readLogs = (): Record<string, unknown>[] => {
     try { return JSON.parse(localStorage.getItem(LOGS_K) ?? '[]'); } catch { return []; }
   };
+  const PH_K = `hdm_mock_photos_${me.uid}`;
+  const readPhotos = (): Record<string, string> => {
+    try { return JSON.parse(localStorage.getItem(PH_K) ?? '{}'); } catch { return {}; }
+  };
+  const ph = /^(GET|PUT|DELETE) \/api\/rekod\/(\d{4}-\d{2}-\d{2})\/photo$/.exec(key);
+  if (ph) {
+    const all = readPhotos();
+    if (ph[1] === 'GET') return (all[ph[2]] ? { log_date: ph[2], jpeg_b64: all[ph[2]] } : fail(404, 'tiada')) as T;
+    if (ph[1] === 'PUT') {
+      const b64 = String(b.jpeg_b64 ?? '');
+      if (!b64.startsWith('/9j/')) fail(400, 'data_tidak_sah');
+      try { localStorage.setItem(PH_K, JSON.stringify({ ...all, [ph[2]]: b64 })); } catch { fail(413, 'terlalu_besar'); }
+      return {} as T;
+    }
+    delete all[ph[2]];
+    localStorage.setItem(PH_K, JSON.stringify(all));
+    return {} as T;
+  }
   const MEAS = ['arm_cm', 'waist_cm', 'hip_cm', 'chest_cm', 'thigh_cm', 'height_cm'];
   const needsMeas = () => !readLogs().some((l) => MEAS.every((k) => l[k] != null));
   const prof = (me.profile ?? {}) as Record<string, unknown>;
@@ -146,6 +164,7 @@ export async function mockApi<T>(method: string, path: string, body?: unknown): 
     return {
       logs: readLogs().sort((x, y) => (String(x.log_date) < String(y.log_date) ? 1 : -1)),
       needs_measurements: needsMeas(),
+      photo_dates: Object.keys(readPhotos()).sort(),
       start_weight_kg: prof.start_weight_kg ?? null,
       height_cm: prof.height_cm ?? null,
     } as T;

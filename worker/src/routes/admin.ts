@@ -10,7 +10,8 @@ import { signHmac, signTicket } from '../hmac';
 import { BCL_MAP, CONTENT_TABLES, CrudInputError, crud, type TableSpec } from '../crud';
 
 /** Paths (relative to /api/admin) a coach may GET. Kept here, enforced by the prefix gate in app.ts. */
-export const COACH_ROUTES: RegExp[] = [/^\/api\/admin\/summary$/, /^\/api\/admin\/participants$/, /^\/api\/admin\/participants\/[^/]+$/];
+export const COACH_ROUTES: RegExp[] = [/^\/api\/admin\/summary$/, /^\/api\/admin\/participants$/, /^\/api\/admin\/participants\/[^/]+$/,
+  /^\/api\/admin\/participants\/[^/]+\/photos(?:\/[^/]+)?$/];
 
 const PW_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789'; // no 0 O o 1 I i l
 /** Random temporary password from the Web Crypto RNG (rejection sampling: no modulo bias). */
@@ -70,6 +71,17 @@ export function adminRoutes(deps: Deps) {
     run(c, async () => {
       const d = await deps.hive.json('select admin_participant($1, $2) as r', [actor(c), c.req.param('uid')]);
       return d ? ok(c, d) : fail(c, 404, 'pengguna_tidak_wujud');
+    }));
+
+  // Progress photos of a participant (superadmin and coach, read-only): the dates, then one photo at a time.
+  r.get('/participants/:uid/photos', async (c) =>
+    run(c, async () => ok(c, await deps.hive.json('select photo_dates($1) as r', [c.req.param('uid')]))));
+  r.get('/participants/:uid/photos/:date', async (c) =>
+    run(c, async () => {
+      const date = c.req.param('date');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail(c, 404, 'tiada');
+      const p = await deps.hive.json('select read_photo($1, $2, $3::date) as r', [actor(c), c.req.param('uid'), date]);
+      return p ? ok(c, p) : fail(c, 404, 'tiada');
     }));
 
   // ---------------- superadmin: participants ----------------
