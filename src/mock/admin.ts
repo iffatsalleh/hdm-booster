@@ -434,14 +434,14 @@ export function adminMock<T>(method: string, fullPath: string, body: unknown, me
   }
 
   if (method === 'GET' && path === '/api/admin/winners/stats') {
-    return out({ members: 148, male: 12, female: 125, unknown: 11, with_weight: 12 });
+    return out({ members: 148, male: 12, female: 125, unknown: 11, with_weight: 12, window: { from: '2026-12-10', to: '2027-03-15' } });
   }
   if (method === 'GET' && path === '/api/admin/winners') {
     const names = ['Siti Aminah', 'Farid Hakim', 'Nurul Izzah', 'Hakim Rahman', 'Aisyah Mokhtar', 'Zul Kifli', 'Mira Sofea',
       'Danial Fikri', 'Liyana Zain', 'Azman Yusof', 'Hana Batrisya', 'Ahmad Faiz'];
     return out(names.map((n, i) => ({
       uid: `mock-w${i}`, full_name: n, sex: i % 4 === 1 ? 'L' : 'P', email: `w${i}@contoh.my`, phone: `6012345${String(i).padStart(4, '0')}`,
-      start_kg: 60 + i * 5, latest_kg: 60 + i * 5 - (12 - i) * (i % 3 === 0 ? 1.4 : 1), latest_date: '2027-03-10',
+      start_kg: 60 + i * 5, latest_kg: 60 + i * 5 - (12 - i) * (i % 3 === 0 ? 1.4 : 1), latest_date: '2027-03-10', start_date: '2026-12-10',
       first_log: '2026-12-10', weigh_ins: 20 - i, photos: i % 4 === 0 ? 1 : 4,
     })));
   }

@@ -9,6 +9,7 @@ export type BoardRow = {
   phone: string | null;
   sex?: string | null;
   start_kg: number | string;
+  start_date?: string | null;
   latest_kg: number | string;
   latest_date: string;
   first_log: string | null;

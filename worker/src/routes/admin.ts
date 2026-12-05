@@ -77,7 +77,9 @@ export function adminRoutes(deps: Deps) {
   r.get('/winners', async (c) =>
     run(c, async () => ok(c, (await deps.hive.json('select admin_weight_board($1) as r', [actor(c)])) ?? [])));
   r.get('/winners/stats', async (c) =>
-    run(c, async () => ok(c, (await deps.hive.json('select admin_member_stats($1) as r', [actor(c)])) ?? {})));
+    run(c, async () => ok(c, (await deps.hive.json(
+      `select coalesce(admin_member_stats($1), '{}'::jsonb) || jsonb_build_object('window', admin_contest_window($1)) as r`,
+      [actor(c)])) ?? {})));
 
   // Progress photos of a participant (superadmin and coach, read-only): the dates, then one photo at a time.
   r.get('/participants/:uid/photos', async (c) =>
