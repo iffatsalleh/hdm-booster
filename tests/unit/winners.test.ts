@@ -30,3 +30,22 @@ describe('prize ranking', () => {
     expect(s.flags).toHaveLength(3);
   });
 });
+
+import { summarize } from '../../src/lib/winners';
+
+describe('board summary', () => {
+  it('totals only losses, averages, kg by sex', () => {
+    const rows = [
+      { ...row('a', 100, 90), sex: 'L' }, { ...row('b', 80, 76), sex: 'P' }, { ...row('c', 70, 72), sex: 'P' },
+      { ...row('d', 60, 57), sex: null },
+    ];
+    const s = summarize(rows);
+    expect(s.lostTotalKg).toBe(17);
+    expect(s.losers).toBe(3);
+    expect(s.weighed).toBe(4);
+    expect(s.avgKg).toBe(5.7);
+    expect(s.bySex.L).toEqual({ n: 1, kg: 10 });
+    expect(s.bySex.P).toEqual({ n: 1, kg: 4 });
+    expect(s.bySex['?']).toEqual({ n: 1, kg: 3 });
+  });
+});

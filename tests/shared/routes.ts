@@ -35,6 +35,7 @@ export const ADMIN_ROUTE_LIST: AdminRoute[] = [
   { method: 'GET', pattern: '/api/admin/participants/:uid', coach: true },
   { method: 'GET', pattern: '/api/admin/participants/:uid/photos', coach: true },
   { method: 'GET', pattern: '/api/admin/winners', coach: true },
+  { method: 'GET', pattern: '/api/admin/winners/stats', coach: true },
   { method: 'GET', pattern: '/api/admin/participants/:uid/photos/:date', coach: true },
   { method: 'POST', pattern: '/api/admin/participants/:uid/grant' },
   { method: 'POST', pattern: '/api/admin/participants/:uid/reset-password' },

@@ -7,6 +7,7 @@ export type BoardRow = {
   full_name: string | null;
   email: string | null;
   phone: string | null;
+  sex?: string | null;
   start_kg: number | string;
   latest_kg: number | string;
   latest_date: string;
@@ -48,5 +49,31 @@ export function rankWinners(rows: readonly BoardRow[]) {
   const kg = [...all].sort((a, b) => b.lostKg - a.lostKg || b.lostPct - a.lostPct || byDate(a, b));
   const pct = [...all].sort((a, b) => b.lostPct - a.lostPct || b.lostKg - a.lostKg || byDate(a, b));
   const kgPlace = new Map(kg.slice(0, KG_PRIZES).map((r, i) => [r.uid, i + 1]));
-  return { kg: kg.slice(0, TOP_N), pct: pct.slice(0, TOP_N), kgPlace, total: all.length };
+  return { kg: kg.slice(0, TOP_N), pct: pct.slice(0, TOP_N), kgPlace, total: all.length, all };
+}
+
+export type BoardSummary = {
+  lostTotalKg: number; losers: number; weighed: number; avgKg: number; avgPct: number;
+  bySex: Record<'L' | 'P' | '?', { n: number; kg: number }>;
+};
+
+/** Totals over every member with a weight: kg lost (only losses count), averages, and kg lost by sex. */
+export function summarize(rows: readonly BoardRow[]): BoardSummary {
+  const losers = score(rows);
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  const bySex: BoardSummary['bySex'] = { L: { n: 0, kg: 0 }, P: { n: 0, kg: 0 }, '?': { n: 0, kg: 0 } };
+  for (const r of losers) {
+    const k = r.sex === 'L' || r.sex === 'P' ? r.sex : '?';
+    bySex[k].n++;
+    bySex[k].kg = r1(bySex[k].kg + r.lostKg);
+  }
+  const lostTotalKg = r1(losers.reduce((a, r) => a + r.lostKg, 0));
+  return {
+    lostTotalKg,
+    losers: losers.length,
+    weighed: rows.length,
+    avgKg: losers.length ? r1(lostTotalKg / losers.length) : 0,
+    avgPct: losers.length ? r1(losers.reduce((a, r) => a + r.lostPct, 0) / losers.length) : 0,
+    bySex,
+  };
 }

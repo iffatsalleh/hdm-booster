@@ -2,7 +2,7 @@
 // from onboarding -> latest weight in Rekod). The % list includes everyone and marks kg prize winners.
 // Flags point at entries to check (large drop, few weigh-ins, no photos) before awarding.
 import { dateMYT } from '../../lib/admin';
-import { KG_PRIZES, rankWinners, type BoardRow, type Scored } from '../../lib/winners';
+import { KG_PRIZES, rankWinners, summarize, type BoardRow, type Scored } from '../../lib/winners';
 import { adminApi, AdminShell, ErrorBox, Loading, useLoad } from './ui';
 
 function Board({ title, icon, rows, metric, kgPlace }: {
@@ -43,6 +43,40 @@ function Board({ title, icon, rows, metric, kgPlace }: {
   );
 }
 
+type MemberStats = { members: number; male: number; female: number; unknown: number; with_weight: number };
+
+function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div class="card" style="padding:14px">
+      <p class="small muted">{label}</p>
+      <p class="num" style="font-size:26px;font-weight:800;color:var(--navy);margin-top:2px">{value}</p>
+      {sub ? <p class="tiny muted" style="margin-top:2px">{sub}</p> : null}
+    </div>
+  );
+}
+
+function Analysis({ rows }: { rows: BoardRow[] }) {
+  const st = useLoad(() => adminApi<MemberStats>('GET', '/api/admin/winners/stats'), []);
+  const sm = summarize(rows);
+  const m = st.data;
+  const pc = (n: number) => (m && m.members ? `${Math.round((n / m.members) * 100)}%` : '');
+  return (
+    <section style="margin-bottom:14px">
+      <h2 style="font-size:16px;margin-bottom:8px"><i class="ph-bold ph-chart-bar" aria-hidden="true" /> Analisis</h2>
+      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px">
+        <Tile label="Jumlah berat berjaya turun" value={`${sm.lostTotalKg.toLocaleString('en-MY')} kg`}
+          sub={`${sm.losers} peserta turun berat`} />
+        <Tile label="Purata turun / peserta" value={`${sm.avgKg} kg`} sub={`purata ${sm.avgPct}% berat badan`} />
+        <Tile label="Peserta merekod berat" value={`${sm.weighed}`} sub={m ? `daripada ${m.members} peserta berdaftar` : undefined} />
+        <Tile label="Peserta lelaki" value={m ? `${m.male}` : '…'} sub={m ? `${pc(m.male)} · turun ${sm.bySex.L.kg} kg (${sm.bySex.L.n} orang)` : undefined} />
+        <Tile label="Peserta perempuan" value={m ? `${m.female}` : '…'} sub={m ? `${pc(m.female)} · turun ${sm.bySex.P.kg} kg (${sm.bySex.P.n} orang)` : undefined} />
+        {m && m.unknown ? <Tile label="Jantina tidak dinyatakan" value={`${m.unknown}`} sub="belum lengkapkan data permulaan" /> : null}
+      </div>
+      {st.error ? <p class="small" style="color:var(--red-d);margin-top:6px">{st.error}</p> : null}
+    </section>
+  );
+}
+
 export function Winners() {
   const d = useLoad(() => adminApi<BoardRow[]>('GET', '/api/admin/winners'), []);
   const r = d.data ? rankWinners(d.data) : null;
@@ -57,7 +91,7 @@ export function Winners() {
       {d.loading && !d.data ? <Loading /> : null}
       {r ? (
         <>
-          <p class="small" style="margin-bottom:10px">{r.total} peserta dengan penurunan berat.</p>
+          <Analysis rows={d.data ?? []} />
           <Board title="Penurunan KG terbanyak" icon="ph-scales" rows={r.kg} metric="kg" kgPlace={r.kgPlace} />
           <Board title="Penurunan peratus terbanyak" icon="ph-percent" rows={r.pct} metric="pct" kgPlace={r.kgPlace} />
         </>
