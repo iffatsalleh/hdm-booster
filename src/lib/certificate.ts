@@ -90,9 +90,21 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
 }
 
 /** Load the brand fonts before drawing (canvas text does not wait for web fonts). */
+const SIGN_FONT = "'Great Vibes', 'Gloria Hallelujah', cursive";
+
 export async function loadCertFonts(): Promise<void> {
   if (!('fonts' in document)) return;
+  // handwritten font for the coaches' signatures (only this page needs it)
+  if (!document.getElementById('cert-sign-font')) {
+    const l = document.createElement('link');
+    l.id = 'cert-sign-font';
+    l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?family=Great+Vibes&display=swap';
+    document.head.appendChild(l);
+    await new Promise<void>((r) => { l.onload = () => r(); l.onerror = () => r(); setTimeout(r, 4000); });
+  }
   await Promise.all([
+    document.fonts.load("72px 'Great Vibes'"),
     document.fonts.load("800 80px Outfit"), document.fonts.load("700 40px Outfit"),
     document.fonts.load("600 40px Quicksand"), document.fonts.load("700 40px Quicksand"),
   ]).catch(() => undefined);
@@ -265,10 +277,10 @@ export function drawCertificate(ctx: CanvasRenderingContext2D, d: CertData) {
   if (lost && d.startKg && d.endKg) {
     ctx.fillStyle = NAVY;
     ctx.font = `700 40px ${OUT}`;
-    ctx.fillText(`${d.startKg.toFixed(1)} kg  →  ${d.endKg.toFixed(1)} kg`, cx, 1880);
+    ctx.fillText(`${d.startKg.toFixed(1)} kg  →  ${d.endKg.toFixed(1)} kg`, cx, 1868);
     ctx.fillStyle = MUTED;
     ctx.font = `600 30px ${QS}`;
-    ctx.fillText('berat permulaan → berat akhir program', cx, 1925);
+    ctx.fillText('berat permulaan → berat akhir program', cx, 1910);
   } else {
     ctx.fillStyle = MUTED;
     ctx.font = `600 32px ${QS}`;
@@ -276,8 +288,17 @@ export function drawCertificate(ctx: CanvasRenderingContext2D, d: CertData) {
   }
 
   // signatures
-  const sy = 2030;
-  for (const [x, nm, role] of [[W * 0.3, 'Coach Iffat Salleh', 'Pengasas HDM'], [W * 0.7, 'Coach Anuar Yusof (Toy)', 'Coach Muscle Blueprint']] as const) {
+  const sy = 2080;
+  for (const [x, nm, role, sign] of [[W * 0.3, 'Coach Iffat Salleh', 'Pengasas HDM', 'Iffat'],
+    [W * 0.7, 'Coach Anuar Yusof (Toy)', 'Coach Muscle Blueprint', 'Anuar']] as const) {
+    // handwritten signature in blue ink, slightly tilted, sitting on the line
+    ctx.save();
+    ctx.translate(x, sy - 34);
+    ctx.rotate(-0.06);
+    ctx.fillStyle = '#1e3a8a';
+    ctx.font = `400 96px ${SIGN_FONT}`;
+    ctx.fillText(sign, 0, 0);
+    ctx.restore();
     ctx.strokeStyle = NAVY;
     ctx.lineWidth = 3;
     ctx.beginPath();
