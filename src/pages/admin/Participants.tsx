@@ -198,52 +198,110 @@ function ParticipantDrawer(p: { uid: string; readOnly: boolean; onChanged: () =>
   );
 }
 
-/** Progress photos of one participant (coach and superadmin): newest first, opened one at a time. */
+/**
+ * Progress photos of one participant (coach and superadmin). The first and the latest photo sit side by side for a
+ * quick before/after; every other day is in the grid below. Tapping a photo opens it in a popup (close with the ✕,
+ * Esc or a tap outside the photo); the arrows step through the days.
+ */
 function PhotoGallery({ uid }: { uid: string }) {
   const dates = useLoad(() => adminApi<string[]>('GET', `/api/admin/participants/${encodeURIComponent(uid)}/photos`), [uid]);
   const [urls, setUrls] = useState<Record<string, string>>({});
+  const [failed, setFailed] = useState<Record<string, boolean>>({});
   const [open, setOpen] = useState<string | null>(null);
-  const list = [...(dates.data ?? [])].reverse();
+  const all = dates.data ?? []; // oldest first
+  const first = all[0];
+  const latest = all.length > 1 ? all[all.length - 1] : undefined;
+  const rest = all.slice(1, -1).reverse(); // newest first
   const load = async (dt: string) => {
     if (urls[dt]) return;
     try {
       const r = await adminApi<{ jpeg_b64: string }>('GET', `/api/admin/participants/${encodeURIComponent(uid)}/photos/${dt}`);
       setUrls((o) => ({ ...o, [dt]: `data:image/jpeg;base64,${r.jpeg_b64}` }));
     } catch {
-      /* shown as not loaded */
+      setFailed((o) => ({ ...o, [dt]: true }));
     }
   };
   // first and latest load straight away; the rest when tapped
   useEffect(() => {
-    const all = dates.data ?? [];
-    if (all.length) {
-      void load(all[0]);
-      void load(all[all.length - 1]);
-    }
+    if (first) void load(first);
+    if (latest) void load(latest);
   }, [dates.data]);
+
+  const idx = open ? all.indexOf(open) : -1;
+  const step = (d: number) => {
+    const n = all[idx + d];
+    if (n) {
+      void load(n);
+      setOpen(n);
+    }
+  };
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(null);
+      else if (e.key === 'ArrowLeft') step(-1);
+      else if (e.key === 'ArrowRight') step(1);
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  });
+  const show = (dt: string) => {
+    void load(dt);
+    setOpen(dt);
+  };
+  const label = (dt: string) => (dt === first ? 'Gambar pertama' : dt === latest ? 'Gambar terkini' : 'Gambar');
+  const thumb = (dt: string, big: boolean) => (
+    <button key={dt} type="button" onClick={() => show(dt)} aria-label={`${label(dt)} ${dateMYT(dt)}, buka`}
+      style="border:1px solid var(--line);border-radius:12px;padding:0;background:var(--page);cursor:zoom-in;overflow:hidden;text-align:center;width:100%">
+      <div style="aspect-ratio:3/4;display:grid;place-items:center">
+        {urls[dt] ? <img src={urls[dt]} alt="" style="width:100%;height:100%;object-fit:cover" />
+          : <i class={'ph-bold ' + (failed[dt] ? 'ph-image-broken' : 'ph-image')} aria-hidden="true" style={`font-size:${big ? 28 : 22}px;color:var(--subtle)`} />}
+      </div>
+      <span class={big ? 'small' : 'tiny'} style="display:block;padding:5px 0">{dateMYT(dt)}</span>
+    </button>
+  );
+
   return (
     <>
-      <h3 class="dh">Gambar progress ({list.length})</h3>
+      <h3 class="dh">Gambar progress ({all.length})</h3>
       {dates.error ? <ErrorBox text={dates.error} retry={() => void dates.reload()} /> : null}
-      {dates.data && !list.length ? <p class="small muted">Belum ada gambar.</p> : null}
-      <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px">
-        {list.map((dt) => (
-          <button key={dt} type="button" onClick={() => { void load(dt); setOpen(dt); }}
-            style="border:1px solid var(--line);border-radius:10px;padding:0;background:var(--page);cursor:pointer;overflow:hidden;text-align:center">
-            <div style="aspect-ratio:3/4;display:grid;place-items:center">
-              {urls[dt] ? <img src={urls[dt]} alt={`Gambar ${dateMYT(dt)}`} style="width:100%;height:100%;object-fit:cover" />
-                : <i class="ph-bold ph-image" aria-hidden="true" style="font-size:22px;color:var(--subtle)" />}
-            </div>
-            <span class="tiny" style="display:block;padding:4px 0">{dateMYT(dt)}</span>
-          </button>
-        ))}
-      </div>
+      {dates.loading && !dates.data ? <Loading /> : null}
+      {dates.data && !all.length ? <p class="small muted">Belum ada gambar.</p> : null}
+      {first ? (
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:360px">
+          <div><div class="tiny muted" style="font-weight:700;text-transform:uppercase;margin-bottom:4px">Pertama</div>{thumb(first, true)}</div>
+          <div><div class="tiny muted" style="font-weight:700;text-transform:uppercase;margin-bottom:4px">Terkini</div>
+            {latest ? thumb(latest, true) : <p class="small muted" style="padding-top:8px">Baru satu gambar.</p>}</div>
+        </div>
+      ) : null}
+      {rest.length ? (
+        <details style="margin-top:10px">
+          <summary class="small" style="cursor:pointer">Gambar lain ({rest.length})</summary>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(80px,1fr));gap:8px;margin-top:8px">
+            {rest.map((dt) => thumb(dt, false))}
+          </div>
+        </details>
+      ) : null}
       {open ? (
-        <div role="dialog" aria-modal="true" aria-label={`Gambar ${dateMYT(open)}`} onClick={() => setOpen(null)}
-          style="position:fixed;inset:0;z-index:60;background:rgba(2,6,23,.85);display:grid;place-items:center;padding:16px">
-          {urls[open] ? <img src={urls[open]} alt="" style="max-width:min(92vw,640px);max-height:86vh;border-radius:12px" />
-            : <p class="small" style="color:#fff">Memuatkan…</p>}
-          <p class="small" style="color:#fff;margin-top:8px">{dateMYT(open)} · tekan untuk tutup</p>
+        <div role="dialog" aria-modal="true" aria-label={`${label(open)} ${dateMYT(open)}`} onClick={(e) => { if (e.target === e.currentTarget) setOpen(null); }}
+          style="position:fixed;inset:0;z-index:1000;background:rgba(2,6,23,.88);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px">
+          <button type="button" onClick={() => setOpen(null)} aria-label="Tutup gambar" autoFocus
+            style="position:absolute;top:14px;right:14px;width:44px;height:44px;border-radius:50%;border:0;background:#fff;color:#0f172a;font-size:22px;cursor:pointer;display:grid;place-items:center">
+            <i class="ph-bold ph-x" aria-hidden="true" />
+          </button>
+          <div style="color:#fff;font-weight:700;margin-bottom:10px">{label(open)} · {dateMYT(open)} <span style="opacity:.7;font-weight:500">({idx + 1}/{all.length})</span></div>
+          <div class="row" style="gap:10px;align-items:center;max-width:100%">
+            <button type="button" onClick={() => step(-1)} disabled={idx <= 0} aria-label="Gambar sebelum"
+              style={`width:40px;height:40px;flex:none;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:18px;cursor:pointer;opacity:${idx <= 0 ? 0.3 : 1}`}>
+              <i class="ph-bold ph-caret-left" aria-hidden="true" />
+            </button>
+            {urls[open] ? <img src={urls[open]} alt={`${label(open)} ${dateMYT(open)}`} style="max-width:min(calc(100vw - 140px),640px);max-height:78vh;border-radius:12px;display:block" />
+              : <p class="small" style="color:#fff;min-width:160px;text-align:center">{failed[open] ? 'Gambar gagal dimuatkan.' : 'Memuatkan…'}</p>}
+            <button type="button" onClick={() => step(1)} disabled={idx >= all.length - 1} aria-label="Gambar seterusnya"
+              style={`width:40px;height:40px;flex:none;border-radius:50%;border:0;background:rgba(255,255,255,.18);color:#fff;font-size:18px;cursor:pointer;opacity:${idx >= all.length - 1 ? 0.3 : 1}`}>
+              <i class="ph-bold ph-caret-right" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       ) : null}
     </>
