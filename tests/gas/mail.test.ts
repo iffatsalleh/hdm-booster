@@ -67,3 +67,13 @@ describe('deliverEmail_', () => {
     expect(g.deliverEmail_(msg, b.e)).toBe('later');
   });
 });
+
+describe('password reset email', () => {
+  const m = loadGas(['Mail.gs.js'], { console: { error: () => {}, log: () => {} }, SUPPORT_WA: '60134417042' });
+  it('carries the link from the queue item; refuses an item without one', () => {
+    const r = m.renderEmail({ kind: 'password_reset', body: 'https://hdm-prod.firebaseapp.com/__/auth/action?oobCode=X' });
+    expect(r.subject).toMatch(/kata laluan/i);
+    expect(r.body).toContain('oobCode=X');
+    expect(() => m.renderEmail({ kind: 'password_reset' })).toThrow();
+  });
+});

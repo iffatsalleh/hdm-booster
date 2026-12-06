@@ -27,7 +27,7 @@ export function Register() {
     if (!name.trim()) e.name = 'Sila masukkan nama penuh.';
     else if (name.trim().length > 100) e.name = 'Nama maksimum 100 aksara.';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) e.email = 'Emel tidak sah.';
-    if (!normalizePhone(phone)) e.phone = 'Nombor telefon tidak sah. Contoh: 012-345 6789.';
+    if (!normalizePhone(phone)) e.phone = 'Nombor telefon tidak sah. Contoh: 012-345 6789, atau luar Malaysia dengan kod negara: +673 712 3456, +65 8123 4567.';
     if (password.length < 8) e.password = 'Kata laluan mesti sekurang-kurangnya 8 aksara.';
     if (!ack) e.ack = 'Sila tandakan persetujuan Notis Privasi untuk meneruskan.';
     return e;
@@ -73,7 +73,8 @@ export function Register() {
           <Field id="n" label="Nama penuh" autocomplete="name" value={name} onInput={setName} error={errs.name} />
           <Field id="e" label="Emel" type="email" autocomplete="email" inputMode="email" value={email} onInput={setEmail} error={errs.email} />
           <Field id="p" label="No. telefon" type="tel" autocomplete="tel" inputMode="tel" placeholder="012-345 6789"
-            value={phone} onInput={setPhone} error={errs.phone} />
+            value={phone} onInput={setPhone} error={errs.phone}
+            hint="Sama seperti di BCL. Luar Malaysia: sertakan kod negara, cth. +673 712 3456 / +65 8123 4567." />
           <Field id="k" label="Kata laluan" type="password" autocomplete="new-password" value={password} onInput={setPassword}
             error={errs.password} hint="Sekurang-kurangnya 8 aksara" />
 

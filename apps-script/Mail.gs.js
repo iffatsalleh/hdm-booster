@@ -52,8 +52,33 @@ function addedEmail(item) {
   return { subject: 'Akses baharu telah ditambah ke akaun anda - HDM Booster', body: body };
 }
 
+/** Password reset: the Worker put the Firebase reset link in item.body. */
+function resetEmail(item) {
+  var link = String(item.body || '');
+  var body = [
+    'Salam,',
+    '',
+    'Kami terima permintaan untuk tetapkan semula kata laluan akaun HDM Booster anda.',
+    '',
+    'Tekan pautan ini untuk tetapkan kata laluan baharu (sah selama 1 jam):',
+    link,
+    '',
+    'Jika anda tidak membuat permintaan ini, abaikan emel ini. Kata laluan anda tidak akan berubah.',
+    '',
+    'Perlukan bantuan? WhatsApp: https://wa.me/' + SUPPORT_WA,
+    '',
+    'Terima kasih,',
+    'Pasukan HDM Booster'
+  ].join('\n');
+  return { subject: 'Tetapkan semula kata laluan - HDM Booster', body: body };
+}
+
 /** Text for a queued item by kind (unknown kinds fall back to the welcome text). */
 function renderEmail(item) {
+  if (item && item.kind === 'password_reset') {
+    if (!item.body) throw new Error('password_reset without link');
+    return resetEmail(item);
+  }
   return item && item.kind === 'purchase_added' ? addedEmail(item) : welcomeEmail(item);
 }
 

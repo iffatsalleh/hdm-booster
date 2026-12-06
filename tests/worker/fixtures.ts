@@ -59,6 +59,9 @@ export function fakeFirebase() {
       for (const u of users.values()) if (u.uid === uid) u.password = password;
       calls.passwords.push([uid, password]);
     },
+    async resetLink(email) {
+      return users.has(email) ? `https://example.test/reset?e=${encodeURIComponent(email)}` : null;
+    },
   };
   /** Pre-existing account (e.g. an orphan from a failed earlier registration), created `ageMs` ago. */
   const seed = (email: string, ageMs = 11 * 60_000) => {

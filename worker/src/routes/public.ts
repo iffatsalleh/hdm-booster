@@ -3,6 +3,7 @@
 import { Hono } from 'hono';
 import type { AppEnv, Deps } from '../types';
 import { fail, ok, readBody, UUID_RE } from '../errors';
+import { signHmac } from '../hmac';
 import { normalizeEmail, normalizePhone } from '../../../src/lib/phone';
 
 const KIND = 'register';
@@ -47,6 +48,45 @@ export function publicRoutes(deps: Deps) {
     return res;
   });
 
+  // Password reset: Firebase makes the link (it sends nothing itself); we queue our own email and ask Apps Script to
+  // send it now (Mailjet, then Gmail), the same channel as the welcome email. Always answers ok: no account oracle.
+  r.post('/password-reset', async (c) => {
+    const ip = (c.req.header('CF-Connecting-IP') ?? '').trim() || 'unknown';
+    const body = await readBody(c);
+    const email = typeof body?.email === 'string' ? normalizeEmail(body.email) : '';
+    if (!EMAIL_RE.test(email) || email.length > 200) return fail(c, 400, 'data_tidak_sah', 'Emel tidak sah.');
+    const gate = await deps.hive.json<{ blocked: boolean }>(
+      `select jsonb_build_object('blocked', rate_blocked('reset', array[$1::text, $2::text]::text[])) as r`, [ip, email]);
+    if (gate.blocked) return fail(c, 429, 'terlalu_banyak_cubaan');
+    // every request counts towards the limit (5 per 15 minutes per IP and per email)
+    await deps.hive.json(
+      `select jsonb_build_object('ok', true) as r from (select rate_record('reset', array[$1::text, $2::text]::text[], false)) x`,
+      [ip, email]);
+    const home = deps.allowedOrigins.find((o) => o.startsWith('https://'));
+    const link = await deps.firebaseAdmin.resetLink(email, home ? `${home}/#/masuk` : undefined);
+    if (link) {
+      await deps.hive.json(
+        `with q as (insert into email_queue (to_email, subject, kind, body_html)
+                    values ($1, 'Tetapkan semula kata laluan - HDM Booster', 'password_reset', $2) returning id)
+         select jsonb_build_object('id', (select id from q)) as r`,
+        [email, link]);
+      // ask Apps Script to send now (signed like every Worker -> Apps Script call); the 30-min trigger is the backstop
+      const payload = JSON.stringify({ action: 'mail_now' });
+      const t = Math.floor(deps.now() / 1000);
+      const sig = await signHmac(deps.secrets.internal, t, payload);
+      const send = (deps.fetch ?? fetch)(deps.gasUrl, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ src: 'worker', t, sig, payload }), redirect: 'follow',
+      }).then(() => undefined, (e) => console.error('mail_now failed', e instanceof Error ? e.message : String(e)));
+      try {
+        c.executionCtx.waitUntil(send); // keeps the call alive after the response
+      } catch {
+        await send; // no execution context (tests): just wait
+      }
+    }
+    return ok(c, {});
+  });
+
   r.post('/register', async (c) => {
     // rate-limit subject: client IP (never null: falls back to 'unknown')
     const ip = (c.req.header('CF-Connecting-IP') ?? '').trim() || 'unknown';
@@ -70,7 +110,7 @@ export function publicRoutes(deps: Deps) {
     const name = typeof body.name === 'string' ? body.name.trim().replace(/\s+/g, ' ') : '';
     const password = typeof body.password === 'string' ? body.password : '';
     if (!email || email.length > 254 || !EMAIL_RE.test(email)) return fail(c, 400, 'data_tidak_sah', 'Emel tidak sah.');
-    if (!phone) return fail(c, 400, 'data_tidak_sah', 'Nombor telefon tidak sah. Contoh: 0123456789.');
+    if (!phone) return fail(c, 400, 'data_tidak_sah', 'Nombor telefon tidak sah. Contoh: 0123456789, atau dengan kod negara: +6737123456.');
     if (!name || name.length > NAME_MAX) {
       return fail(c, 400, 'data_tidak_sah', `Sila masukkan nama penuh (maksimum ${NAME_MAX} aksara).`);
     }

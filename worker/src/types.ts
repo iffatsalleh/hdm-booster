@@ -17,6 +17,8 @@ export interface FirebaseAdmin {
   createUser(user: { email: string; password: string; displayName?: string }): Promise<{ uid: string; email?: string }>;
   deleteUser(uid: string): Promise<void>;
   setPassword(uid: string, password: string): Promise<void>;
+  /** Password-reset link for an existing account (Firebase does NOT send it); null when there is no account. */
+  resetLink(email: string, continueUrl?: string): Promise<string | null>;
 }
 
 export type Role = string;

@@ -15,6 +15,8 @@ export async function mockApi<T>(method: string, path: string, body?: unknown): 
   await delay();
   const key = `${method} ${path}`;
 
+  if (key === 'POST /api/password-reset') return {} as T;
+
   if (key === 'POST /api/register') {
     const b = (body ?? {}) as Record<string, unknown>;
     const email = normalizeEmail(String(b.email ?? ''));

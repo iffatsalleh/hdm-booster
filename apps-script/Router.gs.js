@@ -24,6 +24,8 @@ function doPost(e) {
     var inner = {};
     try { inner = JSON.parse(body.payload); } catch (err2) { return jsonOut({ ok: false, reason: 'bad_request' }); }
     if (inner.action === 'reprocess') return reprocessOrder(inner);
+    // password reset (and any urgent mail): send the queue now instead of waiting for the 30-min trigger
+    if (inner.action === 'mail_now') return jsonOut({ ok: true, sent: tryProcessEmailQueueNow_() });
     return jsonOut({ ok: false, reason: 'unknown_action' });
   }
 

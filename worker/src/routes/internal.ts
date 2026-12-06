@@ -132,7 +132,7 @@ export function internalRoutes(deps: Deps) {
     return ok(c, await deps.hive.json(
       `select jsonb_build_object('items', coalesce(jsonb_agg(jsonb_build_object(
                 'id', q.id, 'to_email', q.to_email, 'kind', q.kind, 'subject', q.subject, 'ref_id', q.ref_id,
-                'attempts', q.attempts,
+                'attempts', q.attempts, 'body', case when q.kind = 'password_reset' then q.body_html end,
                 'payload', jsonb_build_object('name', pu.buyer_name, 'package_name', k.name, 'order_ref', pu.order_ref))
               order by q.created_at, q.id), '[]'::jsonb)) as r
          from (select * from email_queue where status = 'pending' order by created_at, id limit $1::int) q
@@ -153,7 +153,8 @@ export function internalRoutes(deps: Deps) {
     const res = await deps.hive.json<{ updated: number }>(
       `with u as (update email_queue
                      set status = $2::text, attempts = attempts + 1, last_error = $3::text,
-                         sent_at = case when $2::text = 'sent' then now() else sent_at end
+                         sent_at = case when $2::text = 'sent' then now() else sent_at end,
+                         body_html = case when kind = 'password_reset' and $2::text = 'sent' then null else body_html end
                    where id = $1::uuid returning id)
        select jsonb_build_object('updated', (select count(*) from u)) as r`,
       [id, status, error],

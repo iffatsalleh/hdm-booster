@@ -108,5 +108,16 @@ export function createFirebaseAdmin(opts: {
     async setPassword(uid, password) {
       await call('accounts:update', { localId: uid, password });
     },
+    async resetLink(email, continueUrl) {
+      try {
+        const body: Record<string, unknown> = { requestType: 'PASSWORD_RESET', email, returnOobLink: true };
+        if (continueUrl) body.continueUrl = continueUrl;
+        const j = await call<{ oobLink?: string }>('accounts:sendOobCode', body);
+        return j.oobLink ?? null;
+      } catch (e) {
+        if (e instanceof FirebaseAdminError && (e.code === 'EMAIL_NOT_FOUND' || e.code === 'USER_NOT_FOUND')) return null;
+        throw e;
+      }
+    },
   };
 }

@@ -51,19 +51,19 @@ function _pick(obj, paths) {
 }
 
 function normalizePhone(raw) {
+  // Same rule as src/lib/phone.ts and SQL normalize_phone: Malaysia first, then SG / Brunei local numbers,
+  // then any number that already carries a country code (E.164, 8-15 digits).
   if (raw === null || raw === undefined) return null;
   var d = String(raw).replace(/\D/g, '');
   if (!d) return null;
-  if (d.indexOf('60') === 0) {
-    // keep
-  } else if (d.indexOf('0') === 0) {
-    d = '60' + d.slice(1);
-  } else if (d.indexOf('1') === 0) {
-    d = '60' + d;
-  } else {
-    return null;
-  }
-  return /^601\d{8,9}$/.test(d) ? d : null;
+  if (d.indexOf('00') === 0) d = d.slice(2);
+  var my = function (x) { return /^601\d{8,9}$/.test(x) ? x : null; };
+  if (d.indexOf('60') === 0) return my(d);
+  if (d.indexOf('0') === 0) return my('60' + d.slice(1));
+  if (d.indexOf('1') === 0 && my('60' + d)) return '60' + d;
+  if (/^[3689]\d{7}$/.test(d)) return '65' + d;
+  if (/^[2-8]\d{6}$/.test(d)) return '673' + d;
+  return /^[1-9]\d{7,14}$/.test(d) ? d : null;
 }
 
 function normalizeEmail(raw) {

@@ -79,7 +79,7 @@ export const INTERNAL_ROUTES = [
 ];
 
 /** Public /api routes (no token). */
-export const PUBLIC_ROUTES = ['POST /api/register', 'GET /api/cover/:id'];
+export const PUBLIC_ROUTES = ['POST /api/register', 'GET /api/cover/:id', 'POST /api/password-reset'];
 
 /** Unrouted /api/admin paths: the prefix guard must still answer 401/403 (never 404 to a non-admin). */
 export const UNROUTED_ADMIN: [string, string][] = [

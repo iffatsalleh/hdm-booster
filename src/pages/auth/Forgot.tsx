@@ -3,7 +3,7 @@ import { Field } from '../../ui/Field';
 import { Button } from '../../ui/Button';
 import { Callout } from '../../ui/Card';
 import { bm } from '../../lib/errors';
-import { resetPassword } from '../../state/session';
+import { api } from '../../lib/api';
 
 export function Forgot() {
   const [email, setEmail] = useState('');
@@ -23,7 +23,8 @@ export function Forgot() {
     setErr(null);
     setSentTo(null);
     try {
-      await resetPassword(v);
+      // our own email (Mailjet / Gmail), not Firebase's default sender, which often lands in spam
+      await api('POST', '/api/password-reset', { email: v });
       setSentTo(v);
     } catch (x) {
       setErr(bm(x));
@@ -49,7 +50,7 @@ export function Forgot() {
         </form>
         {sentTo ? (
           <Callout tone="green" icon="ph-fill ph-check-circle" style="margin-top:12px">
-            Pautan telah dihantar ke {sentTo}. Semak inbox &amp; folder Spam.
+            Jika {sentTo} berdaftar, pautan telah dihantar. Semak inbox &amp; folder Spam/Promotions. Tiada emel dalam 10 minit? WhatsApp kami.
           </Callout>
         ) : null}
         <p class="linkrow" style="margin-top:16px"><a href="#/masuk">Kembali ke Log Masuk</a></p>
