@@ -22,17 +22,22 @@ export function AnnouncementCards({ uid }: { uid: string }) {
   return (
     <>
       {shown.map((a) => (
-        <section key={a.id} class="card" aria-labelledby={`ann-${a.id}`}
-          style="margin-top:12px;border-left:4px solid var(--yellow);position:relative">
+        <section key={a.id} aria-labelledby={`ann-${a.id}`}
+          style="position:relative;margin-bottom:12px;padding:16px 16px 18px;border-radius:18px;background:var(--yellow);color:var(--navy);box-shadow:0 10px 28px rgba(250,204,21,.35);font-family:'Outfit','Inter',Arial,sans-serif">
           <button type="button" aria-label="Tutup pengumuman" onClick={() => { closeId(uid, a.id); setClosed(closedIds(uid)); }}
-            style="position:absolute;top:8px;right:8px;background:none;border:0;padding:6px;cursor:pointer;color:var(--muted)">
-            <i class="ph-bold ph-x" aria-hidden="true" />
+            style="position:absolute;top:10px;right:10px;width:34px;height:34px;display:grid;place-items:center;border-radius:50%;background:rgba(15,23,42,.1);border:0;cursor:pointer;color:var(--navy)">
+            <i class="ph-bold ph-x" aria-hidden="true" style="font-size:16px" />
           </button>
-          <p class="tiny muted"><i class="ph-fill ph-megaphone" aria-hidden="true" style="color:var(--yellow)" /> Pengumuman · {formatDMY(a.created_at.slice(0, 10))}</p>
-          <h2 id={`ann-${a.id}`} style="font-size:16px;margin:4px 28px 6px 0;overflow-wrap:anywhere">{a.title}</h2>
-          <p class="small" style="white-space:pre-line;overflow-wrap:anywhere">
+          <p style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;margin-right:40px">
+            <span aria-hidden="true" style="width:28px;height:28px;border-radius:50%;background:var(--navy);color:var(--yellow);display:grid;place-items:center;flex:none">
+              <i class="ph-fill ph-megaphone" style="font-size:15px" />
+            </span>
+            Pengumuman · {formatDMY(a.created_at.slice(0, 10))}
+          </p>
+          <h2 id={`ann-${a.id}`} style="font-family:inherit;font-size:20px;font-weight:800;line-height:1.25;margin:10px 0 6px;overflow-wrap:anywhere">{a.title}</h2>
+          <p style="font-size:16px;font-weight:600;line-height:1.55;white-space:pre-line;overflow-wrap:anywhere">
             {linkParts(a.body).map((p, i) => (p.href
-              ? <a key={i} href={p.href} target="_blank" rel="noopener noreferrer">{p.text}</a>
+              ? <a key={i} href={p.href} target="_blank" rel="noopener noreferrer" style="color:var(--navy);text-decoration:underline;font-weight:800">{p.text}</a>
               : <span key={i}>{p.text}</span>))}
           </p>
         </section>

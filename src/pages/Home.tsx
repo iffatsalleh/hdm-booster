@@ -200,10 +200,10 @@ export function Home() {
 
   return (
     <Layout route="home">
+      {s.user?.uid ? <AnnouncementCards uid={s.user.uid} /> : null}
       <Hero batch={s.batch} name={firstName(s.profile?.full_name)}>
         <TdeeToday logs={w ? w.logs : null} />
       </Hero>
-      {s.user?.uid ? <AnnouncementCards uid={s.user.uid} /> : null}
       <div style="height:12px" />
       {w ? <WeightChart points={weightSeries(w.logs, start)} startKg={start} /> : <section class="card"><p class="small muted">Memuatkan graf berat…</p></section>}
       {w ? <PhotoCompare dates={w.photos} /> : null}
