@@ -16,6 +16,7 @@ export const ROUTES: Route[] = [
   { method: 'GET', path: () => '/api/me/access' },
   { method: 'GET', path: () => '/api/groups' },
   { method: 'GET', path: () => '/api/videos' },
+  { method: 'GET', path: () => '/api/announcements' },
   { method: 'POST', path: () => '/api/codes/redeem', body: { code: 'HDMB-AAAA-AAAA' } },
   { method: 'POST', path: (e) => `/api/ebook/${e}/ticket` },
   { method: 'PUT', path: (e) => `/api/ebook/${e}/progress`, body: { last_page: 7, finished: false } },

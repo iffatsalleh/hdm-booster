@@ -38,6 +38,11 @@ export const CONTENT_TABLES: Record<string, TableSpec> = {
       active: 'boolean' },
     order: '"sort", "created_at", "id"',
   },
+  announcements: {
+    pk: [['id', 'uuid']],
+    cols: { title: 'text', body: 'text', audience: 'text', active: 'boolean', show_until: 'date' },
+    order: '"created_at" desc, "id"',
+  },
   packages: {
     pk: [['id', 'text']],
     cols: { id: 'text', name: 'text', price_rm: 'numeric', sellable: 'boolean' },

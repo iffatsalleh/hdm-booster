@@ -81,6 +81,7 @@ function seed(): State {
       batches: [{ ...batch, phases: batch.phases.map((p) => ({ ...p })) }],
       ebooks: catalog.ebooks.map((e, i) => ({ ...e, file_drive_id: i < 4 ? `1MockDriveFile${i + 1}xyz` : null })),
       videos: [],
+      announcements: [],
       groups: GROUPS.map((g) => ({ id: g.id, item_key: g.item_key, batch_id: null, name: g.name, coach: g.coach,
         description: g.description, invite_url: g.invite_url })),
       packages: packages.map(({ items: _i, ...k }) => ({ ...k })),
@@ -119,7 +120,7 @@ const save = () => {
 
 /** Pk spec per CRUD table (mirrors worker/src/crud.ts). */
 const PK: Record<string, string[]> = {
-  batches: ['id'], ebooks: ['id'], videos: ['id'], groups: ['id'], packages: ['id'], package_items: ['package_id', 'item_key'],
+  batches: ['id'], ebooks: ['id'], videos: ['id'], announcements: ['id'], groups: ['id'], packages: ['id'], package_items: ['package_id', 'item_key'],
   items: ['key'], app_settings: ['key'], bcl_map: ['id'],
 };
 const COLS: Record<string, string[]> = {
@@ -127,6 +128,7 @@ const COLS: Record<string, string[]> = {
   ebooks: ['item_key', 'number', 'title', 'description', 'cover_url', 'file_drive_id', 'allow_download', 'file_updated_at', 'sort'],
   groups: ['item_key', 'batch_id', 'name', 'coach', 'description', 'invite_url'],
   videos: ['item_key', 'title', 'description', 'youtube', 'duration', 'sort', 'active'],
+  announcements: ['title', 'body', 'audience', 'active', 'show_until', 'created_at'],
   packages: ['id', 'name', 'price_rm', 'sellable'],
   package_items: ['package_id', 'item_key'],
   items: ['key', 'name', 'kind', 'sort', 'active'],
@@ -173,6 +175,9 @@ const like = (q: string | undefined, ...vals: unknown[]) =>
   !q || vals.some((v) => typeof v === 'string' && v.toLowerCase().includes(q.toLowerCase()));
 
 const COACH_ROUTES = [/^\/api\/admin\/summary$/, /^\/api\/admin\/participants$/, /^\/api\/admin\/participants\/[^/]+$/];
+
+/** Mock admin content rows (read by the member-side mock routes). */
+export const mockTable = (name: string): Row[] => (st.tables as Record<string, Row[]>)[name] ?? [];
 
 export function adminMock<T>(method: string, fullPath: string, body: unknown, me: MockAccount): T {
   const [path, qs] = fullPath.split('?');
@@ -450,6 +455,7 @@ export function adminMock<T>(method: string, fullPath: string, body: unknown, me
   const crud = /^\/api\/admin\/(?:(bcl-map)|content\/([a-z_]+))(?:\/([^/]+))?$/.exec(path);
   if (crud) {
     const table = crud[1] ? 'bcl_map' : crud[2];
+    if (table === 'announcements') (st.tables as Record<string, Row[]>).announcements ??= []; // older saved mock state
     const rows = table === 'bcl_map' ? st.bcl_map : st.tables[table];
     if (!rows) NOT_FOUND();
     const pk = PK[table];
@@ -468,6 +474,7 @@ export function adminMock<T>(method: string, fullPath: string, body: unknown, me
       const v = pick(b, true);
       if (!Object.keys(v).length) fail(400, 'data_tidak_sah', 'Maklumat tidak lengkap atau tidak sah.');
       if (pk.length === 1 && pk[0] === 'id' && v.id === undefined) v.id = uuid(++st.seq);
+      if (table === 'announcements') v.created_at = new Date().toISOString();
       if (rows.some((r) => keyOf(r) === keyOf(v))) fail(400, 'data_tidak_sah', 'Rekod ini sudah wujud.');
       rows.push(v);
       audit(me.uid, `${prefix}.create`, table, keyOf(v), v);

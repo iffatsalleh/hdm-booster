@@ -4,7 +4,7 @@ import { ApiError, bm } from './errors';
 import { fillTemplate } from './wa';
 import { normalizeEmail, normalizePhone } from './phone';
 
-export type AdminSection = 'ringkasan' | 'pembelian' | 'kod' | 'peserta' | 'pemenang' | 'bcl' | 'kandungan' | 'export' | 'audit';
+export type AdminSection = 'ringkasan' | 'pembelian' | 'kod' | 'peserta' | 'pemenang' | 'pengumuman' | 'bcl' | 'kandungan' | 'export' | 'audit';
 export type SectionDef = { key: AdminSection; path: string; label: string; icon: string; coach: boolean };
 
 /** Sidebar order. `coach: true` = a coach may open it (read-only). */
@@ -14,6 +14,7 @@ export const SECTIONS: SectionDef[] = [
   { key: 'kod', path: 'kod', label: 'Kod Akses', icon: 'key', coach: false },
   { key: 'peserta', path: 'peserta', label: 'Peserta', icon: 'users-three', coach: true },
   { key: 'pemenang', path: 'pemenang', label: 'Pemenang', icon: 'trophy', coach: true },
+  { key: 'pengumuman', path: 'pengumuman', label: 'Pengumuman', icon: 'megaphone', coach: false },
   { key: 'bcl', path: 'bcl', label: 'Pemetaan BCL', icon: 'plugs-connected', coach: false },
   { key: 'kandungan', path: 'kandungan', label: 'Kandungan', icon: 'books', coach: false },
   { key: 'export', path: 'export', label: 'Export', icon: 'download-simple', coach: false },

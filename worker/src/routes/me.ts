@@ -97,6 +97,10 @@ export function meRoutes(deps: Deps) {
   });
 
   // Videos: the YouTube id only for members holding the video's item; others get it locked.
+  r.get('/announcements', auth, async (c) => {
+    return ok(c, await deps.hive.json('select my_announcements($1) as r', [c.get('user').uid]));
+  });
+
   r.get('/videos', auth, async (c) => {
     return ok(c, await deps.hive.json('select my_videos($1) as r', [c.get('user').uid]));
   });

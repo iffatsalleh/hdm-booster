@@ -5,7 +5,8 @@ import { normalizeCode } from '../lib/codes';
 import { bootstrapFor, catalog, GROUPS, packages, PURCHASES, UNCLAIMED_PURCHASE } from './fixtures';
 import { db, delay } from './db';
 import { issueTicket } from './gas';
-import { adminMock } from './admin';
+import { adminMock, mockTable } from './admin';
+import { packageLabel } from '../lib/home';
 
 const fail = (status: number, reason: string, message = ''): never => {
   throw new ApiError(reason, message, status);
@@ -105,6 +106,17 @@ export async function mockApi<T>(method: string, path: string, body?: unknown): 
       entitlements: packages.find((k) => k.id === c.package_id)?.items ?? [],
     }));
     return { purchases: PURCHASES[me.uid] ?? [], codes } as T;
+  }
+
+  if (key === 'GET /api/announcements') {
+    const tier = packageLabel(new Set(me.entitlements), packages).id;
+    const today = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
+    return mockTable('announcements')
+      .filter((a) => a.active !== false && (!a.show_until || String(a.show_until) >= today)
+        && (a.audience === 'semua' || !a.audience || a.audience === tier))
+      .sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? '')))
+      .slice(0, 10)
+      .map((a) => ({ id: a.id, title: a.title, body: a.body, created_at: a.created_at })) as T;
   }
 
   if (key === 'GET /api/videos') {

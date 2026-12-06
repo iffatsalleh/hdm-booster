@@ -16,7 +16,7 @@ describe('admin permission matrix', () => {
   });
   it('superadmin sees every section', () => {
     expect(visibleSections(SA).map((s) => s.key)).toEqual(
-      ['ringkasan', 'pembelian', 'kod', 'peserta', 'pemenang', 'bcl', 'kandungan', 'export', 'audit']);
+      ['ringkasan', 'pembelian', 'kod', 'peserta', 'pemenang', 'pengumuman', 'bcl', 'kandungan', 'export', 'audit']);
     expect(SECTIONS.every((s) => canView(s.key, SA))).toBe(true);
   });
   it('a superadmin who is also coach is still superadmin', () => {

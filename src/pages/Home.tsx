@@ -12,6 +12,7 @@ import { api } from '../lib/api';
 import { weightSeries, type DailyLog } from '../lib/rekod';
 import { WeightChart } from '../ui/WeightChart';
 import { CERT_OPEN_DEFAULT, certOpenDate } from './Sijil';
+import { AnnouncementCards } from '../ui/AnnouncementCards';
 import { myPhoto } from '../lib/photo';
 import { autoTdeeInput, calcTdee, latestMeasures } from '../lib/tdee';
 import { mytYear } from '../lib/onboarding';
@@ -202,6 +203,7 @@ export function Home() {
       <Hero batch={s.batch} name={firstName(s.profile?.full_name)}>
         <TdeeToday logs={w ? w.logs : null} />
       </Hero>
+      {s.user?.uid ? <AnnouncementCards uid={s.user.uid} /> : null}
       <div style="height:12px" />
       {w ? <WeightChart points={weightSeries(w.logs, start)} startKg={start} /> : <section class="card"><p class="small muted">Memuatkan graf berat…</p></section>}
       {w ? <PhotoCompare dates={w.photos} /> : null}
