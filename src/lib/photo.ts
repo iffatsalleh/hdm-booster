@@ -87,3 +87,40 @@ export async function deletePhoto(date: string): Promise<void> {
   await api('DELETE', `/api/rekod/${date}/photo`);
   ownCache().delete(date);
 }
+
+// ---- Profile photo (avatar): a centred square crop, small enough to load fast in lists ----
+
+export const AVATAR_EDGE = 320;
+export const AVATAR_MAX_B64 = 110_000;
+
+/** The centred square of a w x h image: source x, y and side. */
+export function squareCrop(w: number, h: number): { sx: number; sy: number; side: number } {
+  const side = Math.min(w, h);
+  return { sx: Math.round((w - side) / 2), sy: Math.round((h - side) / 2), side };
+}
+
+/** Compress any image file to a square JPEG (base64 body, no data: prefix) under AVATAR_MAX_B64. */
+export async function compressAvatar(file: Blob): Promise<string> {
+  if (!/^image\//.test(file.type || 'image/')) throw new Error('Fail ini bukan gambar.');
+  const d = await decode(file);
+  try {
+    const { sx, sy, side } = squareCrop(d.w, d.h);
+    for (const [edge, q] of [[AVATAR_EDGE, 0.8], [AVATAR_EDGE, 0.65], [240, 0.6]] as const) {
+      const out = Math.min(edge, side);
+      const c = document.createElement('canvas');
+      c.width = out;
+      c.height = out;
+      const ctx = c.getContext('2d');
+      if (!ctx) throw new Error('canvas');
+      ctx.fillStyle = '#fff'; // transparent PNGs become white, not black
+      ctx.fillRect(0, 0, out, out);
+      ctx.drawImage(d.src, sx, sy, side, side, 0, 0, out, out);
+      const b64 = c.toDataURL('image/jpeg', q).split(',')[1] ?? '';
+      c.width = 0;
+      if (b64.startsWith('/9j/') && b64.length <= AVATAR_MAX_B64) return b64;
+    }
+    throw new Error('Gambar terlalu besar. Cuba gambar lain.');
+  } finally {
+    d.close();
+  }
+}

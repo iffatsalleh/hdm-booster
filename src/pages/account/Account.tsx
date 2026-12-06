@@ -1,9 +1,11 @@
 // Akaun (mockup akaun.html): name, read-only email/phone, packages & codes, redeem, password, PDPA, logout.
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { api } from '../../lib/api';
 import { bm } from '../../lib/errors';
 import { DEFAULT_SUPPORT_WA } from '../../lib/config';
-import { initials, packageLabel } from '../../lib/home';
+import { packageLabel } from '../../lib/home';
+import { compressAvatar, toDataUrl } from '../../lib/photo';
+import { Avatar } from '../../ui/Avatar';
 import { passwordChangeError, pdpaDeleteText, validatePasswordChange, type PwErrors } from '../../lib/account';
 import { waLink } from '../../lib/wa';
 import { changePassword, refresh, setting, signOut, useSession } from '../../state/session';
@@ -47,6 +49,76 @@ function NameEditor({ name, onDone }: { name: string; onDone: () => void }) {
         <Button type="submit" sm loading={busy}>Simpan</Button>
       </div>
     </form>
+  );
+}
+
+/** Profile photo: pick (camera or gallery), auto crop + compress, upload; change or remove later. */
+function ProfilePhoto({ name, avatarKey }: { name: string | null | undefined; avatarKey: string | null }) {
+  const [busy, setBusy] = useState<'up' | 'del' | null>(null);
+  const [local, setLocal] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const has = !!(local || avatarKey);
+
+  const pick = async (e: Event) => {
+    const el = e.currentTarget as HTMLInputElement;
+    const f = el.files?.[0];
+    el.value = '';
+    if (!f) return;
+    setErr(null);
+    setBusy('up');
+    try {
+      const b64 = await compressAvatar(f);
+      setLocal(toDataUrl(b64));
+      await api('PUT', '/api/me/avatar', { jpeg_b64: b64 });
+      await refresh();
+      toast('Gambar profil disimpan.', 'green');
+    } catch (x) {
+      setLocal(null);
+      setErr(x instanceof Error && /gambar/i.test(x.message) ? x.message : bm(x));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const remove = async () => {
+    if (!window.confirm('Buang gambar profil?')) return;
+    setErr(null);
+    setBusy('del');
+    try {
+      await api('DELETE', '/api/me/avatar');
+      setLocal(null);
+      await refresh();
+      toast('Gambar profil dibuang.', 'green');
+    } catch (x) {
+      setErr(bm(x));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div style="display:flex;flex-direction:column;align-items:center;gap:8px;margin-bottom:12px">
+      <button type="button" onClick={() => input.current?.click()} disabled={!!busy}
+        aria-label={has ? 'Tukar gambar profil' : 'Muat naik gambar profil'}
+        style="position:relative;background:none;border:0;padding:0;cursor:pointer;border-radius:50%">
+        <Avatar name={name} avatarKey={avatarKey} src={local} size={88} />
+        <span aria-hidden="true" style="position:absolute;right:0;bottom:0;width:30px;height:30px;border-radius:50%;background:var(--blue);color:#fff;display:grid;place-items:center;border:2px solid #fff">
+          <i class={busy === 'up' ? 'ph-bold ph-spinner spin' : 'ph-fill ph-camera'} style="font-size:15px" />
+        </span>
+      </button>
+      <input ref={input} type="file" accept="image/*" onChange={pick} style="display:none" />
+      <div class="row" style="gap:8px;justify-content:center">
+        <Button sm variant="outline" icon="ph-bold ph-image" onClick={() => input.current?.click()} disabled={!!busy}>
+          {has ? 'Tukar gambar' : 'Muat naik gambar'}
+        </Button>
+        {has ? (
+          <Button sm variant="outline" icon="ph-bold ph-trash" onClick={remove} loading={busy === 'del'} disabled={!!busy}>Buang</Button>
+        ) : null}
+      </div>
+      {err ? <p class="tiny" style="color:var(--red-d);text-align:center">{err}</p> : null}
+      <p class="tiny muted" style="text-align:center">Gambar ini dipaparkan di Ranking jika anda masuk Top 10.</p>
+    </div>
   );
 }
 
@@ -109,8 +181,9 @@ export function Account() {
         {editName ? (
           <NameEditor name={p?.full_name ?? ''} onDone={() => setEditName(false)} />
         ) : (
-          <div class="row">
-            <span class="avatar" style="width:56px;height:56px;font-size:20px;flex:none" aria-hidden="true">{initials(p?.full_name)}</span>
+          <>
+          <ProfilePhoto name={p?.full_name} avatarKey={(p?.avatar_key as string | null | undefined) ?? null} />
+          <div class="row" style="justify-content:center;text-align:center">
             <div style="min-width:0">
               <h2 style="font-size:20px;overflow-wrap:anywhere">
                 {p?.full_name ?? '-'}{' '}
@@ -121,6 +194,7 @@ export function Account() {
               </h2>
             </div>
           </div>
+          </>
         )}
         <div class="field"><label for="ak-e">Emel</label><input id="ak-e" class="input" value={p?.email ?? ''} readOnly style={RO} /></div>
         <div class="field"><label for="ak-p">No. telefon</label><input id="ak-p" class="input" value={p?.phone ?? ''} readOnly style={RO} /></div>

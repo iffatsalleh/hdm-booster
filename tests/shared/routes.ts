@@ -11,6 +11,8 @@ export const ROUTES: Route[] = [
     body: { sex: 'L', birth_year: 1990, height_cm: 170, start_weight_kg: 80, activity_level: 2, health_ack: true, privacy_ack: true } },
   { method: 'PUT', path: () => '/api/me/targets', body: { tdee_kcal: 2400, kcal_target: 1900, protein_target_g: 140 } },
   { method: 'PUT', path: () => '/api/me/name', body: { full_name: 'Nama A' } },
+  { method: 'PUT', path: () => '/api/me/avatar', body: { jpeg_b64: '/9j/x' } },
+  { method: 'DELETE', path: () => '/api/me/avatar' },
   { method: 'GET', path: () => '/api/me/access' },
   { method: 'GET', path: () => '/api/groups' },
   { method: 'GET', path: () => '/api/videos' },
@@ -79,7 +81,7 @@ export const INTERNAL_ROUTES = [
 ];
 
 /** Public /api routes (no token). */
-export const PUBLIC_ROUTES = ['POST /api/register', 'GET /api/cover/:id', 'POST /api/password-reset'];
+export const PUBLIC_ROUTES = ['POST /api/register', 'GET /api/cover/:id', 'GET /api/avatar/:key', 'POST /api/password-reset'];
 
 /** Unrouted /api/admin paths: the prefix guard must still answer 401/403 (never 404 to a non-admin). */
 export const UNROUTED_ADMIN: [string, string][] = [

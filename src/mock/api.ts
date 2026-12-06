@@ -85,6 +85,18 @@ export async function mockApi<T>(method: string, path: string, body?: unknown): 
     return { full_name: name } as T;
   }
 
+  if (key === 'PUT /api/me/avatar') {
+    const b64 = typeof b.jpeg_b64 === 'string' ? b.jpeg_b64 : '';
+    if (!b64.startsWith('/9j/') || b64.length > 120000) fail(400, 'data_tidak_sah');
+    const avatar_key = crypto.randomUUID();
+    db.update(me.uid, { profile: { avatar_key } });
+    return { avatar_key } as T;
+  }
+  if (key === 'DELETE /api/me/avatar') {
+    db.update(me.uid, { profile: { avatar_key: null } });
+    return { avatar_key: null } as T;
+  }
+
   if (key === 'GET /api/me/access') {
     const name = (id: string) => packages.find((k) => k.id === id)?.name ?? null;
     const codes = db.codes().filter((c) => c.redeemed_by === me.uid).map((c) => ({

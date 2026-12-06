@@ -6,8 +6,9 @@ import { bm } from '../lib/errors';
 import { Layout } from '../ui/Layout';
 import { Card, HealthNote } from '../ui/Card';
 import { Button } from '../ui/Button';
+import { Avatar } from '../ui/Avatar';
 
-type Row = { rank: number; name: string; lost_kg: number; lost_pct: number; me: boolean };
+type Row = { rank: number; name: string; lost_kg: number; lost_pct: number; me: boolean; avatar?: string | null };
 type Ranking = {
   total: number;
   top: Row[];
@@ -81,6 +82,7 @@ export function RankingPage() {
               <span class="num" style={`width:28px;text-align:center;font-weight:800;${r.rank <= 3 ? `color:${MEDAL[r.rank - 1]}` : ''}`}>
                 {r.rank <= 3 ? <i class="ph-fill ph-medal" aria-hidden="true" /> : null}{r.rank}
               </span>
+              <Avatar name={r.name} avatarKey={r.avatar} size={36} />
               <b class="small" style="overflow-wrap:anywhere">{r.name}{r.me ? ' (anda)' : ''}</b>
             </div>
             <div style="text-align:right;flex:none">
@@ -98,7 +100,7 @@ export function RankingPage() {
             </div>
           </>
         ) : null}
-        <p class="tiny muted" style="margin-top:10px">Dikira daripada berat permulaan ke berat terkini dalam Rekod. Nama dipendekkan untuk privasi.</p>
+        <p class="tiny muted" style="margin-top:10px">Dikira daripada berat permulaan ke berat terkini dalam Rekod. Nama dipendekkan untuk privasi. Tukar gambar profil di Akaun.</p>
       </Card>
       <HealthNote />
     </Layout>

@@ -21,6 +21,9 @@ const COVER_UPLOAD_RE = /^\/api\/admin\/ebooks\/[^/]+\/cover$/;
 /** Progress photo upload (JPEG compressed on the phone, base64). */
 const PHOTO_BODY_LIMIT = 640 * 1024;
 const PHOTO_UPLOAD_RE = /^\/api\/rekod\/[^/]+\/photo$/;
+/** Profile photo upload (small square JPEG, base64). */
+const AVATAR_BODY_LIMIT = 160 * 1024;
+const AVATAR_UPLOAD_RE = /^\/api\/me\/avatar$/;
 
 export function createApp(deps: Deps) {
   const app = new Hono<AppEnv>();
@@ -59,9 +62,11 @@ export function createApp(deps: Deps) {
   const apiLimit = bodyLimit({ maxSize: API_BODY_LIMIT, onError: tooLarge });
   const coverLimit = bodyLimit({ maxSize: COVER_BODY_LIMIT, onError: tooLarge });
   const photoLimit = bodyLimit({ maxSize: PHOTO_BODY_LIMIT, onError: tooLarge });
+  const avatarLimit = bodyLimit({ maxSize: AVATAR_BODY_LIMIT, onError: tooLarge });
   app.use('/api/*', (c, next) => {
     if (COVER_UPLOAD_RE.test(c.req.path)) return coverLimit(c, next);
     if (PHOTO_UPLOAD_RE.test(c.req.path)) return photoLimit(c, next);
+    if (AVATAR_UPLOAD_RE.test(c.req.path)) return avatarLimit(c, next);
     return apiLimit(c, next);
   });
   app.use('/internal/*', bodyLimit({ maxSize: INTERNAL_BODY_LIMIT, onError: tooLarge }));

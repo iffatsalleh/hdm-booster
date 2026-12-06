@@ -180,4 +180,15 @@ describe('security headers', () => {
     const res = await app.request('/api/cover/not-a-uuid');
     expect(res.status).toBe(404);
   });
+  test('a malformed avatar key is a 404 without touching the database', async () => {
+    const res = await app.request('/api/avatar/not-a-uuid');
+    expect(res.status).toBe(404);
+  });
+  test('an avatar upload over the size limit is refused before auth or SQL', async () => {
+    const res = await app.request('/api/me/avatar', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jpeg_b64: '/9j/' + 'A'.repeat(200 * 1024) }),
+    });
+    expect(res.status).toBe(413);
+  });
 });

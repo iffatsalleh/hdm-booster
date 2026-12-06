@@ -72,6 +72,22 @@ export function meRoutes(deps: Deps) {
     return ok(c, { full_name: name });
   });
 
+  // Profile photo (square JPEG made on the phone). A new upload gets a new random key; the image itself is
+  // served by the public GET /api/avatar/:key.
+  r.put('/me/avatar', auth, async (c) => {
+    const body = await readBody(c);
+    const b64 = typeof body?.jpeg_b64 === 'string' ? body.jpeg_b64 : '';
+    if (!b64) return fail(c, 400, 'data_tidak_sah');
+    const res = await deps.hive.json<R>('select save_avatar($1, $2) as r', [c.get('user').uid, b64]);
+    if (!res.ok) return fail(c, res.reason === 'tiada_profil' ? 403 : 400, res.reason === 'tiada_profil' ? 'tiada_profil' : 'data_tidak_sah');
+    return ok(c, { avatar_key: res.key });
+  });
+
+  r.delete('/me/avatar', auth, async (c) => {
+    await deps.hive.json<R>('select delete_avatar($1) as r', [c.get('user').uid]);
+    return ok(c, { avatar_key: null });
+  });
+
   r.get('/me/access', auth, async (c) => {
     return ok(c, await deps.hive.json('select account_summary($1) as r', [c.get('user').uid]));
   });

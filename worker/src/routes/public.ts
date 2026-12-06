@@ -20,6 +20,31 @@ type Complete = { ok: boolean; reason?: string; entitlements?: string[] };
 export function publicRoutes(deps: Deps) {
   const r = new Hono<AppEnv>();
 
+  // Profile photo by its random key (changes on every upload, so the response never changes: cache for long).
+  r.get('/avatar/:key', async (c) => {
+    const key = c.req.param('key');
+    if (!UUID_RE.test(key)) return fail(c, 404, 'tiada');
+    const edge = (globalThis as { caches?: { default?: Cache } }).caches?.default;
+    const ck = new Request(c.req.url, { method: 'GET' });
+    if (edge) {
+      const hit = await edge.match(ck);
+      if (hit) return new Response(hit.body, hit);
+    }
+    const row = await deps.hive.json<{ b64: string | null } | null>(
+      `select (select jsonb_build_object('b64', jpeg) from avatars where key = $1::uuid) as r`, [key]);
+    const b64 = row?.b64;
+    if (typeof b64 !== 'string' || !b64) return fail(c, 404, 'tiada');
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const res = new Response(bytes, {
+      status: 200,
+      headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=2592000, immutable' },
+    });
+    if (edge) await edge.put(ck, res.clone()).catch(() => undefined);
+    return res;
+  });
+
   // Ebook cover (page 1 thumbnail made by the admin). Not sensitive: no token, so a plain <img> can load it.
   r.get('/cover/:id', async (c) => {
     const id = c.req.param('id');
