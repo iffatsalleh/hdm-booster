@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { api, type Method } from '../../lib/api';
 import { toCsv } from '../../lib/csv';
 import {
-  adminError, isSuperadmin, needsConfirm, reprocessMessage, sectionHref, visibleSections, type AdminSection,
+  adminError, chunkOffset, isSuperadmin, listTotal, pageCount, pageNumbers, ROWS_PER_PAGE, needsConfirm, reprocessMessage, sectionHref, visibleSections, type AdminSection,
 } from '../../lib/admin';
 import { todayMYT, formatDMY } from '../../lib/dates';
 import { signOut, useSession } from '../../state/session';
@@ -337,4 +337,68 @@ export function useSettings(enabled: boolean) {
     [enabled],
   );
   return (key: string): unknown => data?.find((r) => r.key === key)?.value;
+}
+
+/**
+ * A server-paged admin list (`?offset=` chunks of SERVER_CHUNK rows) shown PAGE_SIZE rows at a time. Changing
+ * `base` (the filters) goes back to page 1. `rows` is null while the chunk for the current page is loading.
+ */
+export function useServerPages(base: string) {
+  const [st, setSt] = useState({ base, page: 0 });
+  const page = st.base === base ? st.page : 0;
+  const offset = chunkOffset(page);
+  const url = offset ? `${base}${base.includes('?') ? '&' : '?'}offset=${offset}` : base;
+  const list = useLoad(async () => ({ url, rows: await adminApi<Row[]>('GET', url) }), [url]);
+  const fresh = list.data && list.data.url === url ? list.data.rows : null;
+  const start = page * ROWS_PER_PAGE - offset;
+  const [total, setTotal] = useState(0);
+  useEffect(() => {
+    if (fresh) setTotal(fresh.length ? listTotal(fresh) : offset);
+  }, [fresh]);
+  return {
+    rows: fresh ? fresh.slice(start, start + ROWS_PER_PAGE) : null,
+    all: fresh, // the whole loaded chunk
+    error: list.error,
+    loading: list.loading,
+    reload: list.reload,
+    pager: { page, count: pageCount(total), total, onPage: (n: number) => setSt({ base, page: n }) },
+  };
+}
+
+/** Client-side paging of rows already loaded; a new `resetKey` (e.g. the filters) goes back to page 1. */
+export function useClientPages<T>(rows: T[], resetKey = '') {
+  const [st, setSt] = useState({ key: resetKey, page: 0 });
+  const count = pageCount(rows.length);
+  const page = Math.min(st.key === resetKey ? st.page : 0, count - 1);
+  return {
+    rows: rows.slice(page * ROWS_PER_PAGE, page * ROWS_PER_PAGE + ROWS_PER_PAGE),
+    pager: { page, count, total: rows.length, onPage: (n: number) => setSt({ key: resetKey, page: n }) },
+  };
+}
+
+/** "21–40 daripada 148 peserta" plus ‹ 1 … 4 5 6 … 8 › buttons (hidden when everything fits on one page). */
+export function Pager(p: { page: number; count: number; total: number; unit: string; onPage: (n: number) => void; note?: string }) {
+  const from = p.total ? p.page * ROWS_PER_PAGE + 1 : 0;
+  const to = Math.min(p.total, (p.page + 1) * ROWS_PER_PAGE);
+  const go = (n: number, e: Event) => {
+    if (n < 0 || n >= p.count || n === p.page) return;
+    p.onPage(n);
+    const top = (e.currentTarget as HTMLElement).closest('.card, section, .list-pane');
+    if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: 'start' });
+  };
+  return (
+    <div class="pager">
+      <span>{p.total ? `${from}–${to} daripada ${p.total} ${p.unit}` : `0 ${p.unit}`}{p.note ? ` · ${p.note}` : ''}</span>
+      {p.count > 1 ? (
+        <nav class="pg" aria-label="Halaman">
+          <button type="button" aria-label="Halaman sebelum" disabled={p.page === 0} onClick={(e) => go(p.page - 1, e)}><i class="ph-bold ph-caret-left" aria-hidden="true" /></button>
+          {pageNumbers(p.page, p.count).map((n, i) => (n == null
+            ? <span key={'g' + i} class="gap" aria-hidden="true">…</span>
+            : <button type="button" key={n} class={n === p.page ? 'on' : undefined} aria-current={n === p.page ? 'page' : undefined}
+                aria-label={`Halaman ${n + 1}`} onClick={(e) => go(n, e)}>{n + 1}</button>))}
+          <button type="button" aria-label="Halaman seterusnya" disabled={p.page >= p.count - 1} onClick={(e) => go(p.page + 1, e)}><i class="ph-bold ph-caret-right" aria-hidden="true" /></button>
+        </nav>
+      ) : null}
+    </div>
+  );
 }

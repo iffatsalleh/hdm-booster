@@ -1,7 +1,7 @@
 // #/admin/peserta (+ /:uid detail drawer) — coach + superadmin may read; only superadmin sees grant / revoke /
 // reset password. The temporary password is shown once (component state only, never stored).
 import { useEffect, useState } from 'preact/hooks';
-import { buildQuery, canMutate, dateMYT, dateTimeMYT, listTotal } from '../../lib/admin';
+import { buildQuery, canMutate, dateMYT, dateTimeMYT } from '../../lib/admin';
 import { birthYearToAge } from '../../lib/onboarding';
 import { initials, packageLabel } from '../../lib/home';
 import { waLink } from '../../lib/wa';
@@ -9,7 +9,7 @@ import { navigate } from '../../router';
 import { useSession } from '../../state/session';
 import { Button } from '../../ui/Button';
 import {
-  act, adminApi, AdminShell, confirmed, copyText, ErrorBox, Loading, PkgBadge, SearchBox, Select, StatusBadge, useLoad, type Row,
+  act, adminApi, AdminShell, confirmed, copyText, ErrorBox, Loading, Pager, PkgBadge, SearchBox, Select, StatusBadge, useLoad, useServerPages, type Row,
 } from './ui';
 
 type Detail = { profile: Row; roles: string[]; entitlements: string[]; purchases: Row[]; codes: Row[]; grants: Row[] };
@@ -19,7 +19,7 @@ const PKG_TONE: Record<string, string> = { complete: 'navy', basic: 'blue', sepa
 export function Participants(p: { uid?: string }) {
   const s = useSession();
   const [q, setQ] = useState('');
-  const list = useLoad(() => adminApi<Row[]>('GET', '/api/admin/participants' + buildQuery({ q })), [q]);
+  const list = useServerPages('/api/admin/participants' + buildQuery({ q }));
   const pkgs = s.catalog?.packages ?? [];
   const readOnly = !canMutate(s.roles);
 
@@ -30,13 +30,13 @@ export function Participants(p: { uid?: string }) {
         <div class="card list-pane">
           <div class="toolbar"><SearchBox placeholder="Cari nama, emel, telefon" value={q} onSearch={setQ} /></div>
           {list.error ? <ErrorBox text={list.error} retry={() => void list.reload()} /> : null}
-          {list.loading && !list.data ? <Loading /> : null}
-          {list.data ? (
+          {list.loading && !list.rows ? <Loading /> : null}
+          {list.rows ? (
             <div class="tbl-wrap">
               <table class="t">
                 <thead><tr><th>Nama</th><th>Emel</th><th>Telefon</th><th>Pakej</th><th>Onboarding</th><th>Daftar pada</th></tr></thead>
                 <tbody>
-                  {list.data.map((u) => {
+                  {list.rows.map((u) => {
                     const pk = packageLabel(new Set((u.entitlements as string[]) ?? []), pkgs);
                     const on = p.uid === u.id;
                     const href = `#/admin/peserta/${encodeURIComponent(String(u.id))}`;
@@ -53,10 +53,10 @@ export function Participants(p: { uid?: string }) {
                   })}
                 </tbody>
               </table>
-              {!list.data.length ? <p class="small muted" style="padding:16px 0">Tiada peserta.</p> : null}
+              {!list.rows.length ? <p class="small muted" style="padding:16px 0">Tiada peserta.</p> : null}
             </div>
           ) : null}
-          {list.data ? <div class="pager"><span>{list.data.length < listTotal(list.data) ? `${list.data.length} terkini daripada ${listTotal(list.data)} peserta (guna carian / Export untuk semua)` : `${list.data.length} peserta`}</span></div> : null}
+          <Pager {...list.pager} unit="peserta" />
         </div>
         {p.uid ? <ParticipantDrawer key={p.uid} uid={p.uid} readOnly={readOnly} onChanged={() => void list.reload()} /> : null}
       </div>

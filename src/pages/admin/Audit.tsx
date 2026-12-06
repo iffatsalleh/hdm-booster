@@ -1,7 +1,7 @@
 // #/admin/audit — audit_logs, newest first (server order), filter by action / actor.
 import { useMemo, useState } from 'preact/hooks';
 import { dateTimeMYT } from '../../lib/admin';
-import { adminApi, AdminShell, ErrorBox, Loading, Select, useLoad, type Row } from './ui';
+import { adminApi, AdminShell, ErrorBox, Loading, Pager, Select, useClientPages, useLoad, type Row } from './ui';
 
 export function Audit() {
   const list = useLoad(() => adminApi<Row[]>('GET', '/api/admin/audit?limit=200'), []);
@@ -14,6 +14,7 @@ export function Audit() {
   const actions = [...new Set(rows.map((r) => String(r.action)))].sort();
   const actors = [...new Set(rows.map((r) => String(r.actor ?? '')))].filter(Boolean);
   const shown = rows.filter((r) => (!action || r.action === action) && (!actor || r.actor === actor));
+  const pg = useClientPages(shown, `${action}|${actor}|${rows.length}`);
 
   return (
     <AdminShell section="audit" title="Audit">
@@ -31,7 +32,7 @@ export function Audit() {
             <table class="t">
               <thead><tr><th>Masa</th><th>Pelaku</th><th>Tindakan</th><th>Sasaran</th><th>Butiran</th></tr></thead>
               <tbody>
-                {shown.map((r) => {
+                {pg.rows.map((r) => {
                   const id = String(r.id);
                   const detail = r.detail == null ? '' : JSON.stringify(r.detail);
                   return (
@@ -52,7 +53,7 @@ export function Audit() {
             {!shown.length ? <p class="small muted" style="padding:16px 0">Tiada entri.</p> : null}
           </div>
         ) : null}
-        {list.data ? <div class="pager"><span>{shown.length} daripada {rows.length} entri terkini</span></div> : null}
+        {list.data ? <Pager {...pg.pager} unit="entri" note={shown.length !== rows.length ? `ditapis daripada ${rows.length} entri terkini` : undefined} /> : null}
       </section>
     </AdminShell>
   );

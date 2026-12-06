@@ -146,7 +146,8 @@ i.ph,i.ph-bold,i.ph-fill{line-height:1}
 
 /* ---------- Desktop admin shell ---------- */
 .admin{display:grid;grid-template-columns:248px 1fr;min-height:100vh;background:var(--page)}
-.side{background:linear-gradient(180deg,var(--navy),var(--navy2));color:#fff;padding:22px 16px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh}
+.side{background:linear-gradient(180deg,var(--navy),var(--navy2));color:#fff;padding:22px 16px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+.side a{flex:none}
 .side .wordmark{color:#fff;font-size:22px;padding:0 8px}
 .side .wordmark b{color:var(--yellow)}
 .side .role{margin:8px 8px 18px}
@@ -204,8 +205,13 @@ table.t .mono{font-family:'Inter';font-weight:800;font-size:13px;letter-spacing:
 .admin .card-h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .admin .pager{display:flex;align-items:center;justify-content:space-between;padding-top:14px;font-size:13px;color:var(--muted);font-weight:600}
 .admin .pager .pg{display:flex;gap:6px}
-.admin .pager .pg span{min-width:32px;height:32px;border-radius:9px;border:1px solid var(--line);display:grid;place-items:center;font-weight:700;background:#fff}
-.admin .pager .pg span.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.admin .pager{flex-wrap:wrap;gap:10px}
+.admin .pager .pg{flex-wrap:wrap}
+.admin .pager .pg button{min-width:34px;height:34px;padding:0 6px;border-radius:9px;border:1px solid var(--line);display:grid;place-items:center;font:inherit;font-weight:700;color:var(--ink,#0f172a);background:#fff;cursor:pointer}
+.admin .pager .pg button:hover:not(:disabled){border-color:var(--blue)}
+.admin .pager .pg button:disabled{opacity:.35;cursor:default}
+.admin .pager .pg button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+.admin .pager .pg .gap{min-width:20px;height:34px;display:grid;place-items:center}
 .li,.admin .li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #f1f5f9}
 .li:last-child,.admin .li:last-child{border-bottom:0}
 .admin .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}

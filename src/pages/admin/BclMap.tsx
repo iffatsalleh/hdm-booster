@@ -1,19 +1,19 @@
 // #/admin/bcl — BCL form → package mapping (bcl_form_map CRUD via /api/admin/bcl-map), plus "Order tanpa pembelian":
 // BCL orders logged as ignored (form not mapped) or failed that never became a purchase, each with "Proses semula".
 import { useState } from 'preact/hooks';
-import { dateTimeMYT, listTotal } from '../../lib/admin';
+import { dateTimeMYT } from '../../lib/admin';
 import { useSession } from '../../state/session';
 import { Button } from '../../ui/Button';
 import { Callout } from '../../ui/Card';
-import { adminApi, AdminShell, ErrorBox, Loading, reprocessOrderRef, useLoad, type Row } from './ui';
+import { adminApi, AdminShell, ErrorBox, Loading, Pager, reprocessOrderRef, useLoad, useServerPages, type Row } from './ui';
 import { CrudTable } from './Crud';
 
 const KIND_LABEL: Record<string, string> = { ignored: 'Borang tiada dalam pemetaan', error: 'Ralat', ralat: 'Ralat' };
 
 function OrphanOrders() {
-  const list = useLoad(() => adminApi<Row[]>('GET', '/api/admin/orders/orphans'), []);
+  const list = useServerPages('/api/admin/orders/orphans');
   const [busy, setBusy] = useState<string | null>(null);
-  const rows = list.data ?? [];
+  const rows = list.rows ?? [];
   const reprocess = async (ref: string) => {
     setBusy(ref);
     if (await reprocessOrderRef(ref)) void list.reload();
@@ -23,7 +23,7 @@ function OrphanOrders() {
     <section class="card">
       <div class="card-h">
         <h2>Order tanpa pembelian</h2>
-        <span class={'badge ' + (rows.length ? 'red' : 'green')}>{list.data ? listTotal(rows) : '…'}</span>
+        <span class={'badge ' + (list.pager.total ? 'red' : 'green')}>{list.rows ? list.pager.total : '…'}</span>
       </div>
       <p class="small muted" style="margin-bottom:10px">
         Order BCL yang diabaikan (borangnya tiada dalam pemetaan) atau gagal diproses, dan belum menjadi pembelian.
@@ -31,7 +31,7 @@ function OrphanOrders() {
         order disahkan semula dengan BCL dan hasil baharu direkodkan.
       </p>
       {list.error ? <ErrorBox text={list.error} retry={() => void list.reload()} /> : null}
-      {list.loading && !list.data ? <Loading /> : null}
+      {list.loading && !list.rows ? <Loading /> : null}
       {rows.map((r) => {
         const ref = String(r.order_ref);
         return (
@@ -48,7 +48,8 @@ function OrphanOrders() {
           </div>
         );
       })}
-      {list.data && !rows.length ? <p class="small muted">Tiada order tertinggal.</p> : null}
+      {list.rows && !rows.length ? <p class="small muted">Tiada order tertinggal.</p> : null}
+      {list.rows && list.pager.count > 1 ? <Pager {...list.pager} unit="order" /> : null}
     </section>
   );
 }

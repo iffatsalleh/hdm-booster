@@ -2,7 +2,7 @@
 // row actions: cancel / release (confirm), reactivate, transfer, set items, extend.
 import { useMemo, useState } from 'preact/hooks';
 import {
-  appUrl, buildQuery, codesCsvRows, codesFilename, codeWaText, dateMYT, dateTimeMYT, fromLocalInput, listTotal,
+  appUrl, buildQuery, codesCsvRows, codesFilename, codeWaText, dateMYT, dateTimeMYT, fromLocalInput,
 } from '../../lib/admin';
 import { waLink } from '../../lib/wa';
 import { useSession } from '../../state/session';
@@ -11,7 +11,7 @@ import { Field } from '../../ui/Field';
 import { toast } from '../../ui/Toast';
 import {
   act, ActionsButton, adminApi, AdminShell, confirmed, copyText, downloadCsv, ErrorBox, Loading, Modal,
-  PickParticipant, PkgBadge, SearchBox, Select, StatusBadge, useLoad, useSettings, type Row,
+  Pager, PickParticipant, PkgBadge, SearchBox, Select, StatusBadge, useLoad, useServerPages, useSettings, type Row,
 } from './ui';
 
 /** date input (YYYY-MM-DD) → end of that day in MYT, or null. */
@@ -24,7 +24,7 @@ export function Codes() {
   const [status, setStatus] = useState('');
   const [batchId, setBatchId] = useState('');
   const [q, setQ] = useState('');
-  const list = useLoad(() => adminApi<Row[]>('GET', '/api/admin/codes' + buildQuery({ status, batch_id: batchId, q })), [status, batchId, q]);
+  const list = useServerPages('/api/admin/codes' + buildQuery({ status, batch_id: batchId, q }));
   const batches = useLoad(() => adminApi<Row[]>('GET', '/api/admin/content/batches'), []);
   const people = useLoad(() => adminApi<Row[]>('GET', '/api/admin/participants'), []);
   const names = useMemo(() => new Map((people.data ?? []).map((u) => [String(u.id), String(u.full_name ?? u.email ?? u.id)])), [people.data]);
@@ -90,13 +90,13 @@ export function Codes() {
               options={[{ value: '', label: 'Semua batch' }, ...batchOpts.slice(1)]} />
           </div>
           {list.error ? <ErrorBox text={list.error} retry={() => void list.reload()} /> : null}
-          {list.loading && !list.data ? <Loading /> : null}
-          {list.data ? (
+          {list.loading && !list.rows ? <Loading /> : null}
+          {list.rows ? (
             <div class="tbl-wrap">
               <table class="t">
                 <thead><tr><th>Kod</th><th>Pakej</th><th>Status</th><th>Ditebus oleh</th><th>Tarikh tebus</th><th>Tamat</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
                 <tbody>
-                  {list.data.map((r) => (
+                  {list.rows.map((r) => (
                     <tr key={String(r.id)}>
                       <td><span class="mono">{String(r.code)}</span>{r.batch_label || r.buyer_name ? <div class="tiny muted">{String(r.buyer_name ?? r.batch_label)}</div> : null}</td>
                       <td><PkgBadge id={r.package_id} name={r.package_name} /></td>
@@ -109,10 +109,10 @@ export function Codes() {
                   ))}
                 </tbody>
               </table>
-              {!list.data.length ? <p class="small muted" style="padding:16px 0">Tiada kod.</p> : null}
+              {!list.rows.length ? <p class="small muted" style="padding:16px 0">Tiada kod.</p> : null}
             </div>
           ) : null}
-          {list.data ? <div class="pager"><span>{list.data.length < listTotal(list.data) ? `${list.data.length} terkini daripada ${listTotal(list.data)} kod (guna carian / Export untuk semua)` : `${list.data.length} kod`}</span></div> : null}
+          <Pager {...list.pager} unit="kod" />
         </div>
       </div>
 

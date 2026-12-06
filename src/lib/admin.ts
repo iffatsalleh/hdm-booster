@@ -287,3 +287,29 @@ export async function fetchAllPages<T extends Record<string, unknown>>(
   }
   return all;
 }
+
+/** Admin tables show this many rows per page. */
+export const ROWS_PER_PAGE = 20;
+/** The Worker's admin lists return at most this many rows per `?offset=` request. */
+export const SERVER_CHUNK = PAGE_SIZE;
+
+/** Server offset of the chunk that holds this (0-based) table page. */
+export function chunkOffset(page: number): number {
+  return Math.floor((Math.max(0, page) * ROWS_PER_PAGE) / SERVER_CHUNK) * SERVER_CHUNK;
+}
+
+/** Number of table pages for `total` rows (at least 1). */
+export function pageCount(total: number): number {
+  return Math.max(1, Math.ceil(Math.max(0, total) / ROWS_PER_PAGE));
+}
+
+/** Page buttons to show (0-based): first, last and the pages around the current one; null marks a gap (…). */
+export function pageNumbers(cur: number, count: number): (number | null)[] {
+  const keep = new Set([0, count - 1, cur - 1, cur, cur + 1].filter((n) => n >= 0 && n < count));
+  const out: (number | null)[] = [];
+  [...keep].sort((a, b) => a - b).forEach((n, i, a) => {
+    if (i && n - a[i - 1] > 1) out.push(n - a[i - 1] === 2 ? n - 1 : null);
+    out.push(n);
+  });
+  return out;
+}

@@ -4,7 +4,7 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { dateMYT, dateTimeMYT, fromLocalInput, toLocalInput } from '../../lib/admin';
 import { Button } from '../../ui/Button';
-import { act, adminApi, confirmed, ErrorBox, Loading, Modal, useLoad, type Row } from './ui';
+import { act, adminApi, confirmed, ErrorBox, Loading, Modal, Pager, useClientPages, useLoad, type Row } from './ui';
 
 export type ColType = 'text' | 'textarea' | 'number' | 'bool' | 'date' | 'datetime' | 'select' | 'setting' | 'phases';
 export type Col = {
@@ -41,6 +41,7 @@ export function CrudTable(p: Props) {
   const [edit, setEdit] = useState<{ row: Row; isNew: boolean } | null>(null);
   const editable = p.cols.some((c) => !c.pk);
   const shown = p.cols.filter((c) => c.list !== false);
+  const pg = useClientPages(list.data ?? [], p.base);
   const reload = () => {
     void list.reload();
     p.onChange?.();
@@ -70,7 +71,7 @@ export function CrudTable(p: Props) {
           <table class="t">
             <thead><tr>{shown.map((c) => <th key={c.key}>{c.label}</th>)}<th><span class="sr-only">Tindakan</span></th></tr></thead>
             <tbody>
-              {list.data.map((r) => (
+              {pg.rows.map((r) => (
                 <tr key={p.idOf(r)}>
                   {shown.map((c) => <td key={c.key}>{cell(c, r[c.key])}</td>)}
                   <td>
@@ -87,6 +88,7 @@ export function CrudTable(p: Props) {
           {!list.data.length ? <p class="small muted" style="padding:16px 0">Tiada rekod.</p> : null}
         </div>
       ) : null}
+      {list.data && pg.pager.count > 1 ? <Pager {...pg.pager} unit="rekod" /> : null}
       {edit ? (
         <EditForm title={`${edit.isNew ? 'Tambah' : 'Sunting'}: ${p.title}`} cols={p.cols} row={edit.row} isNew={edit.isNew}
           onClose={() => setEdit(null)}

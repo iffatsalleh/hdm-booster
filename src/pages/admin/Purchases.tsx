@@ -2,14 +2,14 @@
 // set_package / set_buyer / restore (optional batch), assign, cancel (confirm), reprocess (Apps Script, real outcome
 // shown), resend welcome, WhatsApp (belum_dituntut), and "Tambah pembelian manual" for buyers who paid outside BCL.
 import { useEffect, useState } from 'preact/hooks';
-import { appUrl, buildQuery, dateTimeMYT, listTotal, purchaseWaText, reprocessMessage } from '../../lib/admin';
+import { appUrl, buildQuery, dateTimeMYT, purchaseWaText, reprocessMessage } from '../../lib/admin';
 import { waLink } from '../../lib/wa';
 import { useSession } from '../../state/session';
 import { Button } from '../../ui/Button';
 import { toast } from '../../ui/Toast';
 import {
   act, ActionsButton, adminApi, AdminShell, confirmDialog, confirmed, ErrorBox, Loading, Modal, PickParticipant, PkgBadge, SearchBox,
-  Select, StatusBadge, useLoad, useSettings, type Row,
+  Pager, Select, StatusBadge, useLoad, useServerPages, useSettings, type Row,
 } from './ui';
 import { ManualPurchase, RestorePurchase, SetBuyer, SetPackage } from './PurchaseForms';
 
@@ -23,11 +23,8 @@ export function Purchases(p: { query?: Record<string, string> }) {
   const [status, setStatus] = useState(p.query?.status ?? '');
   const [batchId, setBatchId] = useState('');
   const [q, setQ] = useState(p.query?.q ?? '');
-  const list = useLoad(
-    () => adminApi<Row[]>('GET', '/api/admin/purchases' + buildQuery({ status, batch_id: batchId, q })),
-    [status, batchId, q],
-  );
-  const review = useLoad(() => adminApi<Row[]>('GET', '/api/admin/purchases?status=perlu_semakan'), [list.data]);
+  const list = useServerPages('/api/admin/purchases' + buildQuery({ status, batch_id: batchId, q }));
+  const review = useLoad(() => adminApi<Row[]>('GET', '/api/admin/purchases?status=perlu_semakan'), [list.all]);
   const batches = useLoad(() => adminApi<Row[]>('GET', '/api/admin/content/batches'), []);
   const tpl = useSettings(true);
   const [pkgFor, setPkgFor] = useState<Row | null>(null);
@@ -46,7 +43,7 @@ export function Purchases(p: { query?: Record<string, string> }) {
     if (n.has(id)) n.delete(id); else n.add(id);
     return n;
   });
-  const eligible = (list.data ?? []).filter(canMail);
+  const eligible = (list.rows ?? []).filter(canMail); // "Pilih semua" = rows on this page
   const allOn = eligible.length > 0 && eligible.every((r) => sel.has(String(r.id)));
   const toggleAll = () => setSel(allOn ? new Set() : new Set(eligible.map((r) => String(r.id))));
   const bulkMail = async () => {
@@ -145,13 +142,13 @@ export function Purchases(p: { query?: Record<string, string> }) {
       ) : null}
       <div class="card" style="padding:0 16px 16px">
         {list.error ? <div style="padding-top:16px"><ErrorBox text={list.error} retry={() => void list.reload()} /></div> : null}
-        {list.loading && !list.data ? <Loading /> : null}
-        {list.data ? (
+        {list.loading && !list.rows ? <Loading /> : null}
+        {list.rows ? (
           <div class="tbl-wrap">
             <table class="t">
               <thead><tr><th style="width:32px"><input type="checkbox" aria-label="Pilih semua" checked={allOn} disabled={!eligible.length} onChange={toggleAll} /></th><th>Order ref</th><th>Nama</th><th>Emel</th><th>Telefon</th><th>Pakej</th><th>Jumlah</th><th>Tarikh bayar</th><th>Status</th><th><span class="sr-only">Tindakan</span></th></tr></thead>
               <tbody>
-                {list.data.map((r) => (
+                {list.rows.map((r) => (
                   <tr key={String(r.id)}>
                     <td><input type="checkbox" aria-label={`Pilih ${String(r.order_ref)}`} disabled={!canMail(r)}
                       checked={sel.has(String(r.id))} onChange={() => toggle(String(r.id))} /></td>
@@ -170,10 +167,10 @@ export function Purchases(p: { query?: Record<string, string> }) {
                 ))}
               </tbody>
             </table>
-            {!list.data.length ? <p class="small muted" style="padding:16px 0">Tiada pembelian.</p> : null}
+            {!list.rows.length ? <p class="small muted" style="padding:16px 0">Tiada pembelian.</p> : null}
           </div>
         ) : null}
-        {list.data ? <div class="pager"><span>{list.data.length < listTotal(list.data) ? `${list.data.length} terkini daripada ${listTotal(list.data)} pembelian (guna carian / Export untuk semua)` : `${list.data.length} pembelian`}</span></div> : null}
+        <Pager {...list.pager} unit="pembelian" />
       </div>
 
       {pkgFor ? (
