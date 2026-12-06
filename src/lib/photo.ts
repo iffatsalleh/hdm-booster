@@ -99,14 +99,41 @@ export function squareCrop(w: number, h: number): { sx: number; sy: number; side
   return { sx: Math.round((w - side) / 2), sy: Math.round((h - side) / 2), side };
 }
 
-/** Compress any image file to a square JPEG (base64 body, no data: prefix) under AVATAR_MAX_B64. */
-export async function compressAvatar(file: Blob): Promise<string> {
+export type Crop = { sx: number; sy: number; side: number };
+
+/**
+ * Crop chosen in the crop screen. The image (natural w x h) is shown in a square view of `view` px, scaled to
+ * cover it at zoom 1, then zoomed by `zoom` and moved by (ox, oy) = its top-left corner in view pixels.
+ */
+export function coverScale(w: number, h: number, view: number): number {
+  return view / Math.min(w, h);
+}
+
+/** Keep the image covering the view: the top-left corner may only move between (view - size) and 0. */
+export function clampOffset(ox: number, oy: number, w: number, h: number, view: number, zoom: number): { ox: number; oy: number } {
+  const k = coverScale(w, h, view) * zoom;
+  const c = (v: number, len: number) => Math.min(0, Math.max(view - len * k, v));
+  return { ox: c(ox, w), oy: c(oy, h) };
+}
+
+/** The source square (in image pixels) under the view. */
+export function cropFromView(ox: number, oy: number, w: number, h: number, view: number, zoom: number): Crop {
+  const k = coverScale(w, h, view) * zoom;
+  const side = Math.min(view / k, w, h);
+  const sx = Math.max(0, Math.min(w - side, -ox / k));
+  const sy = Math.max(0, Math.min(h - side, -oy / k));
+  return { sx, sy, side };
+}
+
+/** Compress an image file to a square JPEG (base64 body, no data: prefix) under AVATAR_MAX_B64.
+ *  Without `crop`, takes the centred square. */
+export async function compressAvatar(file: Blob, crop?: Crop): Promise<string> {
   if (!/^image\//.test(file.type || 'image/')) throw new Error('Fail ini bukan gambar.');
   const d = await decode(file);
   try {
-    const { sx, sy, side } = squareCrop(d.w, d.h);
+    const { sx, sy, side } = crop ?? squareCrop(d.w, d.h);
     for (const [edge, q] of [[AVATAR_EDGE, 0.8], [AVATAR_EDGE, 0.65], [240, 0.6]] as const) {
-      const out = Math.min(edge, side);
+      const out = Math.max(1, Math.round(Math.min(edge, side)));
       const c = document.createElement('canvas');
       c.width = out;
       c.height = out;

@@ -4,7 +4,8 @@ import { api } from '../../lib/api';
 import { bm } from '../../lib/errors';
 import { DEFAULT_SUPPORT_WA } from '../../lib/config';
 import { packageLabel } from '../../lib/home';
-import { compressAvatar, toDataUrl } from '../../lib/photo';
+import { compressAvatar, toDataUrl, type Crop } from '../../lib/photo';
+import { AvatarCropper } from '../../ui/AvatarCropper';
 import { Avatar } from '../../ui/Avatar';
 import { passwordChangeError, pdpaDeleteText, validatePasswordChange, type PwErrors } from '../../lib/account';
 import { waLink } from '../../lib/wa';
@@ -60,15 +61,27 @@ function ProfilePhoto({ name, avatarKey }: { name: string | null | undefined; av
   const input = useRef<HTMLInputElement>(null);
   const has = !!(local || avatarKey);
 
-  const pick = async (e: Event) => {
+  const [picked, setPicked] = useState<File | null>(null);
+
+  const pick = (e: Event) => {
     const el = e.currentTarget as HTMLInputElement;
     const f = el.files?.[0];
     el.value = '';
     if (!f) return;
+    if (!/^image\//.test(f.type || 'image/')) {
+      setErr('Fail ini bukan gambar.');
+      return;
+    }
+    setErr(null);
+    setPicked(f); // the crop screen opens; upload happens after "Guna gambar"
+  };
+
+  const upload = async (f: File, crop: Crop) => {
+    setPicked(null);
     setErr(null);
     setBusy('up');
     try {
-      const b64 = await compressAvatar(f);
+      const b64 = await compressAvatar(f, crop);
       setLocal(toDataUrl(b64));
       await api('PUT', '/api/me/avatar', { jpeg_b64: b64 });
       await refresh();
@@ -108,6 +121,7 @@ function ProfilePhoto({ name, avatarKey }: { name: string | null | undefined; av
         </span>
       </button>
       <input ref={input} type="file" accept="image/*" onChange={pick} style="display:none" />
+      {picked ? <AvatarCropper file={picked} onCancel={() => setPicked(null)} onDone={(c) => void upload(picked, c)} /> : null}
       <div class="row" style="gap:8px;justify-content:center">
         <Button sm variant="outline" icon="ph-bold ph-image" onClick={() => input.current?.click()} disabled={!!busy}>
           {has ? 'Tukar gambar' : 'Muat naik gambar'}

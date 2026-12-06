@@ -18,3 +18,24 @@ describe('avatar crop', () => {
     expect(squareCrop(500, 500)).toEqual({ sx: 0, sy: 0, side: 500 });
   });
 });
+
+describe('avatar crop screen math', () => {
+  it('zoom 1 centred on a portrait photo takes the middle square', async () => {
+    const { coverScale, cropFromView } = await import('../../src/lib/photo');
+    const k = coverScale(1000, 2000, 280);
+    const c = cropFromView(0, (280 - 2000 * k) / 2, 1000, 2000, 280, 1);
+    expect(c.side).toBeCloseTo(1000);
+    expect(c.sx).toBeCloseTo(0);
+    expect(c.sy).toBeCloseTo(500);
+  });
+  it('dragged to the top keeps the face area (sy 0)', async () => {
+    const { cropFromView } = await import('../../src/lib/photo');
+    expect(cropFromView(0, 0, 1000, 2000, 280, 1).sy).toBe(0);
+  });
+  it('zoom 2 halves the side; offsets never leave a gap', async () => {
+    const { clampOffset, cropFromView } = await import('../../src/lib/photo');
+    expect(cropFromView(0, 0, 1000, 1000, 280, 2).side).toBeCloseTo(500);
+    expect(clampOffset(50, 50, 1000, 1000, 280, 1)).toEqual({ ox: 0, oy: 0 });
+    expect(clampOffset(-9999, -9999, 1000, 1000, 280, 2)).toEqual({ ox: -280, oy: -280 });
+  });
+});
