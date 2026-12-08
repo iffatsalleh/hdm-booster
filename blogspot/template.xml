@@ -37,7 +37,7 @@ window.HDM_CONFIG = {
     authDomain: 'hdm-prod.firebaseapp.com',
     projectId: 'hdm-prod'
   },
-  apiUrl: 'https://hdm-api.cikgupemasarandotcom.workers.dev',
+  apiUrl: 'https://api.cikgupemasaran.com',
   gasUrl: 'https://script.google.com/macros/s/AKfycbxW-8cqQ9lNL8fl1f9g_fWHsOEIHytP9byKMwP8eHOLO3Udeh4f7KUmAXHzfJnC3p8/exec'
 };
 //]]>

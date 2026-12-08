@@ -4,6 +4,11 @@ main = "src/index.ts"
 compatibility_date = "2025-02-04"
 compatibility_flags = ["nodejs_compat"]
 
+# Public API address on our own domain (some mobile networks / DNS filters block *.workers.dev).
+# workers.dev stays on: Apps Script and pages still on an older template call it.
+workers_dev = true
+routes = [{ pattern = "api.cikgupemasaran.com", custom_domain = true }]
+
 # Secrets (set with `wrangler secret put <NAME>`):
 #   INTERNAL_SECRET, TICKET_SECRET, FIREBASE_SA_JSON
 #   HIVE_DML_KEY: only for the HornetHive REST fallback (used when no HYPERDRIVE binding is configured)
