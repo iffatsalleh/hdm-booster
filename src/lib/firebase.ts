@@ -6,6 +6,7 @@ import { initializeApp } from 'firebase/app';
 import {
   initializeAuth,
   browserLocalPersistence,
+  indexedDBLocalPersistence,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   sendPasswordResetEmail,
@@ -32,12 +33,16 @@ export interface AuthPort {
 
 function firebasePort(): AuthPort {
   const app = initializeApp(config.firebase);
-  const auth: Auth = initializeAuth(app, { persistence: browserLocalPersistence });
+  // Login stays on the device until the user taps Log keluar: IndexedDB first (Firebase's default, most durable),
+  // localStorage as fallback. An existing localStorage login is carried over by Firebase, so nobody is signed out.
+  const auth: Auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
   auth.languageCode = 'ms';
   return {
     onChange: (cb) => onAuthStateChanged(auth, (u) => cb(u ? { uid: u.uid, email: u.email } : null)),
     signIn: async (email, password) => {
       await signInWithEmailAndPassword(auth, email, password);
+      // ask the browser not to clear this site's storage under pressure (no prompt; ignored where unsupported)
+      try { void navigator.storage?.persist?.(); } catch { /* old browsers */ }
     },
     resetPassword: (email) => sendPasswordResetEmail(auth, email),
     signOut: () => fbSignOut(auth),

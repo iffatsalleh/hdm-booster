@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { Field } from '../../ui/Field';
 import { Button } from '../../ui/Button';
 import { Callout, HealthNote } from '../../ui/Card';
+import { InAppWarning } from '../../ui/InstallCard';
 import { bm } from '../../lib/errors';
 import { waLink } from '../../lib/wa';
 import { DEFAULT_SUPPORT_WA } from '../../lib/config';
@@ -45,6 +46,7 @@ export function Login({ next }: { next?: string } = {}) {
       </section>
       <main style="padding:0 16px">
         <form class="card overlap" style="margin:-24px 0 0" onSubmit={submit} noValidate>
+          <InAppWarning />
           {toAktif ? (
             <Callout tone="blue" icon="ph-fill ph-ticket" style="margin-bottom:12px">Ada kod? Log masuk dahulu, kemudian masukkan kod anda.</Callout>
           ) : null}

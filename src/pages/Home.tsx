@@ -1,3 +1,4 @@
+import { InstallCard } from '../ui/InstallCard';
 import { useEffect, useState } from 'preact/hooks';
 import { Layout } from '../ui/Layout';
 import { Card, HealthNote } from '../ui/Card';
@@ -207,6 +208,7 @@ export function Home() {
       <div style="height:12px" />
       {w ? <WeightChart points={weightSeries(w.logs, start)} startKg={start} /> : <section class="card"><p class="small muted">Memuatkan graf berat…</p></section>}
       {w ? <PhotoCompare dates={w.photos} /> : null}
+      <InstallCard dismissible />
 
       <div class="section-title">
         <h2>Pakej anda</h2>
