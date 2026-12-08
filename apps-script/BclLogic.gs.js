@@ -90,6 +90,16 @@ function isPaidLive(txn) {
   return Number(get('status')) === 3 && paid && String(type || '').trim().toLowerCase() === 'live';
 }
 
+/**
+ * Poll pre-filter on a BCL transaction LIST row. List rows carry status "success" (no is_paid / type, which only the
+ * single-transaction endpoint has), so a list row is a candidate when it is paid by either shape. processOrder then
+ * re-checks the full transaction with isPaidLive before anything is stored.
+ */
+function isPaidListItem(t) {
+  if (isPaidLive(t)) return true;
+  return !!t && typeof t === 'object' && String(t.status || '').trim().toLowerCase() === 'success';
+}
+
 function buyerFromTxn(txn, fieldMap) {
   var fm = fieldMap || defaultFieldMap();
   var name = _pick(txn, fm.name);
@@ -233,7 +243,7 @@ function pollBclPages(fetchPage, knownRefs, processRef, opts) {
     var paid = [];
     var seen = {};
     for (var i = 0; i < list.length; i++) {
-      if (!isPaidLive(list[i])) continue;
+      if (!isPaidListItem(list[i])) continue;
       var ref = extractOrderRef(list[i], fm);
       if (ref && !seen[ref]) { seen[ref] = true; paid.push(ref); }
     }

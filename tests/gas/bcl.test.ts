@@ -199,6 +199,15 @@ describe('pollBcl', () => {
 });
 
 describe('pollBclPages (pure)', () => {
+  it('BCL list rows (status "success", no is_paid/type) are candidates; other statuses are not', () => {
+    const { g } = gas();
+    const row = (ref: string, status: string) => ({ id: ref, order_number: ref, status, status_code: 0, amount: 100, form_type: 'payment_form' });
+    const done: string[] = [];
+    const r = g.pollBclPages(() => [row('LINK-1', 'success'), row('LINK-2', 'pending'), row('LINK-3', 'failed'), row('LINK-4', 'Success')],
+      () => [], (ref: string) => { done.push(ref); }, { perPage: 100, maxPages: 1 });
+    expect(r.processed).toEqual(['LINK-1', 'LINK-4']);
+    expect(done).toEqual(['LINK-1', 'LINK-4']);
+  });
   it('a page with no paid orders does not stop the walk', () => {
     const { g } = gas();
     const seen: number[] = [];
