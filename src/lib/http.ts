@@ -41,8 +41,13 @@ export function createApi(deps: {
   fetch: typeof fetch;
   getToken: (force?: boolean) => Promise<string | null>;
   timeoutMs?: number;
+  /** Waits before each GET retry after a network failure (default 700 ms, then 1.5 s). */
+  retryDelaysMs?: number[];
+  sleep?: (ms: number) => Promise<void>;
 }): ApiFn {
   const ms = deps.timeoutMs ?? 20_000;
+  const delays = deps.retryDelaysMs ?? [700, 1500];
+  const sleep = deps.sleep ?? ((t: number) => new Promise<void>((ok) => setTimeout(ok, t)));
   const send = async (method: Method, path: string, body: unknown, force: boolean) => {
     const token = await deps.getToken(force);
     const headers: Record<string, string> = {};
@@ -55,9 +60,21 @@ export function createApi(deps: {
       ms,
     );
   };
+  // A GET that fails before any answer (flaky mobile data, a dropped first connection) is tried again a couple of
+  // times before the member sees "Tiada sambungan internet". Writes are never repeated (no double submit).
+  const sendRetry = async (method: Method, path: string, body: unknown, force: boolean) => {
+    for (let i = 0; ; i++) {
+      try {
+        return await send(method, path, body, force);
+      } catch (e) {
+        if (method !== 'GET' || i >= delays.length || !(e instanceof ApiError) || e.reason !== 'rangkaian') throw e;
+        await sleep(delays[i]);
+      }
+    }
+  };
   return async <T>(method: Method, path: string, body?: unknown): Promise<T> => {
-    let r = await send(method, path, body, false);
-    if (r.status === 401) r = await send(method, path, body, true); // one forced refresh, one retry
+    let r = await sendRetry(method, path, body, false);
+    if (r.status === 401) r = await sendRetry(method, path, body, true); // one forced refresh, one retry
     return unwrap<T>(r);
   };
 }

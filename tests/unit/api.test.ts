@@ -91,9 +91,41 @@ describe('createApi', () => {
       baseUrl: '',
       fetch: (async () => { throw new TypeError('Failed to fetch'); }) as unknown as typeof fetch,
       getToken: async () => null,
+      sleep: async () => {},
     });
     const e = await failure(api('GET', '/api/me'));
     expect(e.reason).toBe('rangkaian');
+  });
+
+  it('GET retries a network failure (twice), then succeeds', async () => {
+    let n = 0;
+    const waits: number[] = [];
+    const api = createApi({
+      baseUrl: '',
+      fetch: (async () => {
+        n++;
+        if (n < 3) throw new TypeError('Failed to fetch');
+        return new Response(JSON.stringify({ ok: true, data: { hi: 1 } }), { status: 200 });
+      }) as unknown as typeof fetch,
+      getToken: async () => null,
+      sleep: async (t) => { waits.push(t); },
+    });
+    expect(await api('GET', '/api/me')).toEqual({ hi: 1 });
+    expect(n).toBe(3);
+    expect(waits).toEqual([700, 1500]);
+  });
+
+  it('POST is never retried after a network failure', async () => {
+    let n = 0;
+    const api = createApi({
+      baseUrl: '',
+      fetch: (async () => { n++; throw new TypeError('Failed to fetch'); }) as unknown as typeof fetch,
+      getToken: async () => null,
+      sleep: async () => {},
+    });
+    const e = await failure(api('POST', '/api/register', {}));
+    expect(e.reason).toBe('rangkaian');
+    expect(n).toBe(1);
   });
 
   it('times out -> masa_tamat', async () => {
