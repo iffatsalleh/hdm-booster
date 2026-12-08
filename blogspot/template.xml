@@ -11,6 +11,14 @@
 <meta content='width=device-width, initial-scale=1' name='viewport'/>
 <meta content='#ffffff' name='theme-color'/>
 <title>HDM BOOSTER</title>
+<!-- App di telefon (Tambah ke Skrin Utama). Baris ini TIDAK perlu ditukar setiap kali kemas kini. -->
+<link crossorigin='anonymous' href='https://cdn.jsdelivr.net/gh/iffatsalleh/hdm-booster@peringkat-1/public/manifest.webmanifest' rel='manifest'/>
+<link href='https://cdn.jsdelivr.net/gh/iffatsalleh/hdm-booster@peringkat-1/public/apple-touch-icon.png' rel='apple-touch-icon'/>
+<link href='https://cdn.jsdelivr.net/gh/iffatsalleh/hdm-booster@peringkat-1/public/icon-192.png' rel='icon' type='image/png'/>
+<meta content='yes' name='mobile-web-app-capable'/>
+<meta content='yes' name='apple-mobile-web-app-capable'/>
+<meta content='HDM BOOSTER' name='apple-mobile-web-app-title'/>
+<meta content='default' name='apple-mobile-web-app-status-bar-style'/>
 <b:skin><![CDATA[
 /* Tiada gaya Blogger: aplikasi membawa CSS sendiri (app.css). */
 html, body { margin: 0; padding: 0; background: #ffffff; }
@@ -23,7 +31,7 @@ html, body { margin: 0; padding: 0; background: #ffffff; }
 <link href='https://unpkg.com/@phosphor-icons/web@2.1.2/src/bold/style.css' rel='stylesheet'/>
 <link href='https://unpkg.com/@phosphor-icons/web@2.1.2/src/fill/style.css' rel='stylesheet'/>
 <!-- GANTI_GITHUB_USER dan GANTI_TAG (contoh v20261115-1): baris ini dan baris app.js di bawah -->
-<link href='https://cdn.jsdelivr.net/gh/iffatsalleh/hdm-booster@v20261208-1/dist/app.css' rel='stylesheet'/>
+<link href='https://cdn.jsdelivr.net/gh/iffatsalleh/hdm-booster@v20261208-2/dist/app.css' rel='stylesheet'/>
 </head>
 <body>
 <!-- Blogger memerlukan sekurang-kurangnya satu b:section. Ia disembunyikan dan tidak memaparkan apa-apa. -->
@@ -42,6 +50,6 @@ window.HDM_CONFIG = {
 };
 //]]>
 </script>
-<script src='https://cdn.jsdelivr.net/gh/iffatsalleh/hdm-booster@v20261208-1/dist/app.js' type='module'></script>
+<script src='https://cdn.jsdelivr.net/gh/iffatsalleh/hdm-booster@v20261208-2/dist/app.js' type='module'></script>
 </body>
 </html>
