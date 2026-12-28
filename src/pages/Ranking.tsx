@@ -1,5 +1,5 @@
 // #/ranking (replaces the Cabaran tab): weight-loss ranking for all members. Ranked by % of start weight lost
-// (start = onboarding weight, now = latest weight in Rekod). Names are shortened by the server ("Ali B.").
+// (start = first weigh-in of the program, else the onboarding weight; now = latest weight in Rekod). Names are shortened by the server ("Ali B.").
 import { useEffect, useState } from 'preact/hooks';
 import { api } from '../lib/api';
 import { bm } from '../lib/errors';
@@ -100,7 +100,7 @@ export function RankingPage() {
             </div>
           </>
         ) : null}
-        <p class="tiny muted" style="margin-top:10px">Dikira daripada berat permulaan ke berat terkini dalam Rekod. Nama dipendekkan untuk privasi. Tukar gambar profil di Akaun.</p>
+        <p class="tiny muted" style="margin-top:10px">Dikira daripada rekod berat pertama anda sejak program bermula ke berat terkini dalam Rekod. Nama dipendekkan untuk privasi. Tukar gambar profil di Akaun.</p>
       </Card>
       <HealthNote />
     </Layout>

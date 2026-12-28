@@ -186,12 +186,16 @@ export async function mockApi<T>(method: string, path: string, body?: unknown): 
   const MEAS = ['arm_cm', 'waist_cm', 'hip_cm', 'chest_cm', 'thigh_cm', 'height_cm'];
   const needsMeas = () => !readLogs().some((l) => MEAS.every((k) => l[k] != null));
   const prof = (me.profile ?? {}) as Record<string, unknown>;
+  // like program_start(): first weigh-in from 10/12/2026, else the onboarding weight
+  const first = readLogs().filter((l) => l.weight_kg != null && String(l.log_date) >= '2026-12-10')
+    .sort((x, y) => (String(x.log_date) < String(y.log_date) ? -1 : 1))[0];
   if (key === 'GET /api/rekod') {
     return {
       logs: readLogs().sort((x, y) => (String(x.log_date) < String(y.log_date) ? 1 : -1)),
       needs_measurements: needsMeas(),
       photo_dates: Object.keys(readPhotos()).sort(),
-      start_weight_kg: prof.start_weight_kg ?? null,
+      start_weight_kg: first?.weight_kg ?? prof.start_weight_kg ?? null,
+      start_date: first?.log_date ?? null,
       height_cm: prof.height_cm ?? null,
     } as T;
   }
@@ -214,7 +218,7 @@ export async function mockApi<T>(method: string, path: string, body?: unknown): 
     return { log } as T;
   }
   if (key === 'GET /api/ranking') {
-    const start = Number((me.profile as Record<string, unknown> | undefined)?.start_weight_kg) || 0;
+    const start = Number(first?.weight_kg ?? prof.start_weight_kg) || 0;
     const latest = readLogs().filter((l) => l.weight_kg != null).sort((x, y) => (String(x.log_date) < String(y.log_date) ? 1 : -1))[0];
     const others = [
       { name: 'Siti A.', lost_kg: 6.2, lost_pct: 8.1 }, { name: 'Farid H.', lost_kg: 5.9, lost_pct: 6.4 },

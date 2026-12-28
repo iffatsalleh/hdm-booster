@@ -317,7 +317,7 @@ export function Rekod({ day, edit = false }: { day?: string; edit?: boolean }) {
           <p class="tiny muted" style="margin-top:4px">Isi apa yang ada sahaja.</p>
           <div style="margin-top:12px">
             <NumField id="rk-w" label="Berat" unit="kg" decimal placeholder="cth. 75.5" value={form.weight_kg} onInput={(v) => set('weight_kg', v)} />
-            <p class="hint" style="margin:4px 0 12px">Berat untuk tarikh ini sahaja. Tersalah isi berat permulaan? Betulkan di <a href="#/akaun">Akaun</a>.</p>
+            <p class="hint" style="margin:4px 0 12px">Berat pertama anda sejak program bermula menjadi berat permulaan untuk graf, Ranking dan Sijil.</p>
             {auto ? (
               <div class="field">
                 <label>Sasaran harian (automatik)</label>

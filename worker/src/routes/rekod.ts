@@ -20,10 +20,10 @@ export function rekodRoutes(deps: Deps) {
   r.get('/rekod', auth, async (c) => {
     // logs + whether the first-time measurements are still owed + profile values the form and chart start from
     const d = await deps.hive.json<{ logs: unknown[]; needs_measurements: boolean; photo_dates: string[];
-      start_weight_kg: number | null; height_cm: number | null }>(
+      start: { kg: number | null; date: string | null } | null; height_cm: number | null }>(
       `select jsonb_build_object('logs', daily_logs_for($1, 120), 'needs_measurements', needs_measurements($1),
                                  'photo_dates', photo_dates($1),
-                                 'start_weight_kg', (select start_weight_kg from profiles where id = $1),
+                                 'start', program_start($1),
                                  'height_cm', (select height_cm from profiles where id = $1)) as r`,
       [c.get('user').uid],
     );
@@ -31,7 +31,9 @@ export function rekodRoutes(deps: Deps) {
       logs: Array.isArray(d?.logs) ? d.logs : [],
       needs_measurements: d?.needs_measurements === true,
       photo_dates: Array.isArray(d?.photo_dates) ? d.photo_dates : [],
-      start_weight_kg: d?.start_weight_kg ?? null,
+      // first weigh-in of the program (start_date set), else the onboarding weight (start_date null)
+      start_weight_kg: d?.start?.kg ?? null,
+      start_date: d?.start?.date ?? null,
       height_cm: d?.height_cm ?? null,
     });
   });

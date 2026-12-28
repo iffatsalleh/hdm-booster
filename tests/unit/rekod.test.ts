@@ -136,6 +136,10 @@ describe('weightSeries', () => {
     ], 80);
     expect(s).toEqual([{ date: '2026-12-09', kg: 80 }, { date: '2026-12-10', kg: 79 }, { date: '2026-12-12', kg: 78 }]);
     expect(weightSeries([], 80)).toEqual([]);
+    // program start known: chart begins at that weigh-in, earlier logs and the onboarding weight are left out
+    expect(weightSeries([
+      { log_date: '2026-12-13', weight_kg: 75.2 }, { log_date: '2026-12-10', weight_kg: 76.9 }, { log_date: '2026-12-09', weight_kg: 76.9 },
+    ], 76.9, '2026-12-10')).toEqual([{ date: '2026-12-10', kg: 76.9 }, { date: '2026-12-13', kg: 75.2 }]);
     expect(weightSeries([{ log_date: '2026-12-10', weight_kg: 79 }], null)).toEqual([{ date: '2026-12-10', kg: 79 }]);
   });
 });

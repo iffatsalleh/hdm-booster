@@ -129,15 +129,16 @@ function TdeeToday({ logs }: { logs: DailyLog[] | null }) {
   );
 }
 
-/** Weight chart data from GET /api/rekod (logs + onboarding start weight). Quiet on failure: the card says why. */
+/** Weight chart data from GET /api/rekod (logs + program start weight). Quiet on failure: the card says why. */
 function useWeights() {
-  const [d, setD] = useState<{ logs: DailyLog[]; start: number | null; photos: string[] } | null>(null);
+  const [d, setD] = useState<{ logs: DailyLog[]; start: number | null; startDate: string | null; photos: string[] } | null>(null);
   useEffect(() => {
     let live = true;
-    api<{ logs: DailyLog[]; start_weight_kg: number | null; photo_dates?: string[] }>('GET', '/api/rekod')
+    api<{ logs: DailyLog[]; start_weight_kg: number | null; start_date?: string | null; photo_dates?: string[] }>('GET', '/api/rekod')
       .then((r) => live && setD({ logs: r.logs ?? [], start: r.start_weight_kg != null ? Number(r.start_weight_kg) : null,
+        startDate: r.start_date ?? null,
         photos: r.photo_dates ?? [] }))
-      .catch(() => live && setD({ logs: [], start: null, photos: [] }));
+      .catch(() => live && setD({ logs: [], start: null, startDate: null, photos: [] }));
     return () => { live = false; };
   }, []);
   return d;
@@ -206,7 +207,7 @@ export function Home() {
         <TdeeToday logs={w ? w.logs : null} />
       </Hero>
       <div style="height:12px" />
-      {w ? <WeightChart points={weightSeries(w.logs, start)} startKg={start} /> : <section class="card"><p class="small muted">Memuatkan graf berat…</p></section>}
+      {w ? <WeightChart points={weightSeries(w.logs, start, w.startDate)} startKg={start} /> : <section class="card"><p class="small muted">Memuatkan graf berat…</p></section>}
       {w ? <PhotoCompare dates={w.photos} /> : null}
       <InstallCard dismissible />
 

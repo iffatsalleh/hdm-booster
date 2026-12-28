@@ -1,5 +1,5 @@
 // Onboarding (mockup onboarding.html): Profil · Badan · Sasaran on one page -> PUT /api/me/onboarding.
-// Also reached from TDEE "Ubah" and Akaun "Berat permulaan" (?from=akaun) by an onboarded member to update the same data.
+// Also reached from TDEE "Ubah" and Akaun "Berat semasa mendaftar" (?from=akaun) by an onboarded member to update the same data.
 import { useMemo, useState } from 'preact/hooks';
 import { api } from '../lib/api';
 import { bm } from '../lib/errors';
@@ -96,8 +96,8 @@ export function Onboarding({ from }: { from?: string } = {}) {
           <section class="card">
             <div class="step-h"><span class="n">2</span><h2>Badan</h2></div>
             <NumField id={IDS.height} label="Tinggi" unit="cm" decimal value={f.height} onInput={(v) => set('height', v)} error={errs.height} />
-            <NumField id={IDS.weight} label={editing ? 'Berat permulaan' : 'Berat'} unit="kg" decimal value={f.weight} onInput={(v) => set('weight', v)} error={errs.weight}
-              hint={editing ? 'Berat semasa anda mula program, bukan berat hari ini. Graf, Ranking dan Sijil dikira dari berat ini.' : undefined} />
+            <NumField id={IDS.weight} label={editing ? 'Berat semasa mendaftar' : 'Berat'} unit="kg" decimal value={f.weight} onInput={(v) => set('weight', v)} error={errs.weight}
+              hint={editing ? 'Bukan berat hari ini. Untuk berat harian, isi di Rekod.' : undefined} />
             <NumField id={IDS.bodyFat} label={<>Lemak badan <span class="subtle">(opsyen)</span></>} unit="%" decimal placeholder="cth. 25"
               value={f.bodyFat} onInput={(v) => set('bodyFat', v)} error={errs.bodyFat} />
             <NumField id={IDS.waist} label={<>Ukuran pinggang <span class="subtle">(opsyen)</span></>} unit="cm" decimal placeholder="cth. 92"

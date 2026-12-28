@@ -1,6 +1,6 @@
 // #/sijil: the graduation certificate (A4 portrait), opened from the date in app setting `sijil_buka`
 // (default 15/03/2027) for members holding the `graduation` item. A superadmin can preview it any time.
-// Name + weight lost = onboarding start weight minus the latest weight in Rekod.
+// Name + weight lost = program start weight (first weigh-in of the program, else onboarding) minus the latest weight in Rekod.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { api } from '../lib/api';
 import { bm } from '../lib/errors';

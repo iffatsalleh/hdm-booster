@@ -281,11 +281,16 @@ export function cellText(l: Pick<DailyLog, 'weight_kg'> | undefined): string | n
 
 export type WeightPoint = { date: string; kg: number };
 
-/** Weight points oldest first, starting with the onboarding start weight (dated the day before the first log). */
-export function weightSeries(logs: readonly Pick<DailyLog, 'log_date' | 'weight_kg'>[], startKg: number | null): WeightPoint[] {
+/**
+ * Weight points oldest first. startDate set: the program starts at that weigh-in, so earlier logs are left out.
+ * Otherwise startKg is the onboarding weight, shown as a point dated the day before the first log.
+ */
+export function weightSeries(logs: readonly Pick<DailyLog, 'log_date' | 'weight_kg'>[], startKg: number | null,
+  startDate: string | null = null): WeightPoint[] {
   const pts = logs.filter((l) => l.weight_kg !== null && l.weight_kg !== undefined)
     .map((l) => ({ date: l.log_date, kg: Number(l.weight_kg) }))
     .sort((a, b) => (a.date < b.date ? -1 : 1));
+  if (startDate) return pts.filter((p) => p.date >= startDate);
   if (startKg && startKg > 0 && pts.length) {
     const before = isoOf(dayNum(pts[0].date) - 1);
     return [{ date: before, kg: Number(startKg) }, ...pts];
