@@ -215,6 +215,17 @@ export function Account() {
         <p class="tiny subtle" style="margin-top:8px">Hubungi admin untuk tukar emel/telefon</p>
       </Card>
 
+      <Card style="margin-top:12px">
+        <div class="row" style="justify-content:space-between">
+          <div>
+            <p class="small muted">Berat permulaan</p>
+            <p><b class="num" style="font-size:20px">{p?.start_weight_kg ? Number(p.start_weight_kg) : '-'}</b> <span class="small muted">kg</span></p>
+          </div>
+          <Button href="#/onboarding?from=akaun" variant="outline" sm icon="ph-bold ph-pencil-simple">Edit</Button>
+        </div>
+        <p class="tiny subtle" style="margin-top:8px">Graf, Ranking dan Sijil dikira dari berat ini. Edit jika anda tersalah isi semasa mendaftar.</p>
+      </Card>
+
       <div class="section-title"><h2>Pakej &amp; akses</h2></div>
       <Card>
         <span class={`badge ${pkg.id === 'tiada' ? 'grey' : 'blue'}`}><i class="ph-bold ph-seal-check" aria-hidden="true" /> {pkg.label}</span>

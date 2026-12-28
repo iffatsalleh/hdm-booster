@@ -62,7 +62,7 @@ function Page({ route }: { route: Route }) {
     case 'rekod': return <Rekod day={route.query?.d} edit={route.query?.edit === '1'} />;
     case 'ranking':
     case 'cabaran': return <RankingPage />; // the old Cabaran tab became Ranking
-    case 'onboarding': return <Onboarding />;
+    case 'onboarding': return <Onboarding from={route.query?.from} />;
     case 'tdee': return <Tdee />;
     case 'group': return <Groups />;
     case 'akaun': return <Account />;

@@ -1,5 +1,5 @@
 // Onboarding (mockup onboarding.html): Profil · Badan · Sasaran on one page -> PUT /api/me/onboarding.
-// Also reached from TDEE "Ubah" by an onboarded member to update the same data.
+// Also reached from TDEE "Ubah" and Akaun "Berat permulaan" (?from=akaun) by an onboarded member to update the same data.
 import { useMemo, useState } from 'preact/hooks';
 import { api } from '../lib/api';
 import { bm } from '../lib/errors';
@@ -25,7 +25,8 @@ const IDS: Record<keyof OnboardingForm, string> = {
   activity: 'ob-act', target: 'ob-target', protein: 'ob-prot', healthAck: 'ob-health', privacyAck: 'ob-privacy',
 };
 
-export function Onboarding() {
+export function Onboarding({ from }: { from?: string } = {}) {
+  const back = from === 'akaun' ? '#/akaun' : '#/tdee';
   const s = useSession();
   const editing = !!s.profile?.onboarded_at;
   const initial = useMemo(() => {
@@ -66,7 +67,7 @@ export function Onboarding() {
       await api('PUT', '/api/me/onboarding', r.payload);
       await refresh();
       toast(editing ? 'Data anda telah dikemas kini.' : 'Data disimpan. Selamat datang ke HDM BOOSTER!', 'green');
-      navigate(editing ? '#/tdee' : '#/', true);
+      navigate(editing ? back : '#/', true);
     } catch (x) {
       setFormErr(bm(x));
       setBusy(false);
@@ -95,7 +96,8 @@ export function Onboarding() {
           <section class="card">
             <div class="step-h"><span class="n">2</span><h2>Badan</h2></div>
             <NumField id={IDS.height} label="Tinggi" unit="cm" decimal value={f.height} onInput={(v) => set('height', v)} error={errs.height} />
-            <NumField id={IDS.weight} label="Berat" unit="kg" decimal value={f.weight} onInput={(v) => set('weight', v)} error={errs.weight} />
+            <NumField id={IDS.weight} label={editing ? 'Berat permulaan' : 'Berat'} unit="kg" decimal value={f.weight} onInput={(v) => set('weight', v)} error={errs.weight}
+              hint={editing ? 'Berat semasa anda mula program, bukan berat hari ini. Graf, Ranking dan Sijil dikira dari berat ini.' : undefined} />
             <NumField id={IDS.bodyFat} label={<>Lemak badan <span class="subtle">(opsyen)</span></>} unit="%" decimal placeholder="cth. 25"
               value={f.bodyFat} onInput={(v) => set('bodyFat', v)} error={errs.bodyFat} />
             <NumField id={IDS.waist} label={<>Ukuran pinggang <span class="subtle">(opsyen)</span></>} unit="cm" decimal placeholder="cth. 92"
@@ -135,7 +137,7 @@ export function Onboarding() {
 
           <div class="grid2" style="margin-top:16px">
             {editing ? (
-              <Button href="#/tdee" variant="outline">Kembali</Button>
+              <Button href={back} variant="outline">Kembali</Button>
             ) : (
               <Button variant="outline" onClick={() => void signOut()}>Log keluar</Button>
             )}
